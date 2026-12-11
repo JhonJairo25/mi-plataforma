@@ -412,6 +412,12 @@ main { padding: 32px 40px 80px; max-width: 1200px; }
 .res-link:hover { border-color: var(--line); color: var(--accent); }
 .res-link svg { width: 11px; height: 11px; }
 
+.lesson-quiz { margin-top: 10px; background: var(--bg-2); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 13px; }
+.lesson-quiz summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.lesson-quiz[open] summary { margin-bottom: 6px; }
+.lesson-quiz-a { color: var(--ink); line-height: 1.5; }
+.lesson-quiz-a span { color: var(--ink-3); }
+
 .note-toggle {
   background: none; border: none;
   font: inherit; font-size: 12px;
@@ -6958,6 +6964,362 @@ const SSX = [
 // 2. Añade una entrada al objeto COURSES siguiendo la plantilla de abajo
 // 3. Recarga el archivo en el navegador. Tu curso aparece automáticamente.
 // ============================================================
+const AGP = [
+  // ============================================================
+  // AGRICULTURA DE PRECISIÓN (para enseñar) — 16 semanas, 4 días/sem
+  // Pensado para preparar y dictar la materia. Contexto: Sierra norte del
+  // Ecuador (papa, potreros lecheros, minifundio en ladera, nubosidad).
+  // Herramientas: GNSS/RTK, QGIS, R (terra, gstat, sits), Sentinel-2/1,
+  // dron multiespectral (tipo Mavic 3M), OpenDroneMap.
+  // Día 4 de cada semana: repaso mezclado + cómo enseñarlo.
+  // Teoría 20-25 min; prácticas hasta 60 min, divididas en bloques.
+  // ============================================================
+
+  // ==== FASE 1 · SEMANAS 1-2: Fundamentos ====
+  { week:1, phase:"Fase 1 · Fundamentos", title:"Semana 1 — Qué es (y qué no es) la agricultura de precisión",
+    goals:["Definir AP con la definición oficial de la ISPA", "Explicar el ciclo de la AP", "Distinguir variabilidad espacial y temporal"],
+    days:[
+      { skill:"theory", title:"La definición oficial y la idea central", task:"La Sociedad Internacional de Agricultura de Precisión (ISPA) la define como una estrategia de manejo que recoge, procesa y analiza datos temporales, espaciales e individuales y los combina con otra información para apoyar decisiones según la variabilidad estimada, con el fin de mejorar la eficiencia, la productividad, la calidad, la rentabilidad y la sostenibilidad. Lo esencial: NO es «usar drones» ni «comprar tecnología»; es MANEJAR LA VARIABILIDAD. Si un lote fuera perfectamente uniforme, la AP no aportaría nada. Ejemplo: un potrero de 3 ha en ladera tiene la parte alta seca y la baja encharcada; aplicar la misma dosis de fertilizante en todo el potrero desperdicia insumo arriba y quizá falte abajo. Lee la definición completa y escribe en tus notas una versión de una frase con tus palabras.", duration:20,
+        check:{ q:"Un lote es casi uniforme en suelo y rendimiento. ¿Vale la pena la dosis variable?", a:"Probablemente no.", why:"La AP gana valor cuando hay variabilidad que se pueda manejar; sin variabilidad, la dosis uniforme es igual de buena y más barata." },
+        resources:[
+          { label:"[EN] ISPA — Definición oficial de agricultura de precisión", url:"https://ispag.org/about/definition" },
+          { label:"[ES] Manual de agricultura de precisión — IICA/PROCISUR (2014, PDF)", url:"https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/999435/1/Manualagricultura.pdf" },
+        ]},
+      { skill:"theory", title:"El ciclo de la AP: medir → analizar → decidir → actuar → evaluar", task:"Toda la materia se puede ordenar en un ciclo de 5 pasos: (1) MEDIR la variabilidad (suelo, cultivo, rendimiento, clima) con posición GNSS; (2) ANALIZAR: limpiar datos, interpolar, hacer mapas y zonas; (3) DECIDIR: qué hacer distinto en cada zona (dosis, densidad, riego); (4) ACTUAR: aplicar con maquinaria o manualmente según el mapa de prescripción; (5) EVALUAR: ¿funcionó? comparar contra una franja testigo. El paso 5 es el que más se olvida y es donde entra el diseño experimental. Dibuja el ciclo en una hoja y, para cada paso, anota una tecnología (ej. medir → dron multiespectral). Este dibujo será el mapa de todo el curso.", duration:25,
+        check:{ q:"¿Qué paso del ciclo se omite más y qué herramienta lo resuelve?", a:"El paso 5, evaluar; se resuelve con ensayos en finca con testigo.", why:"Sin comparar contra un testigo no se sabe si el manejo variable rindió más que el uniforme." },
+        resources:[
+          { label:"[ES] INTA — Agricultura de precisión y máquinas precisas (PDF)", url:"https://intainforma.inta.gob.ar/wp-content/uploads/2013/06/135_AP.pdf" },
+        ]},
+      { skill:"analysis", title:"Variabilidad espacial y temporal con un ejemplo real", task:"Espacial = cambia de un lugar a otro del lote (textura, pendiente, materia orgánica). Temporal = cambia de un año o una fecha a otra (lluvia, heladas, plagas). Regla práctica: si un patrón espacial se REPITE en varios años (la misma esquina siempre rinde menos), es manejable con zonas; si cambia cada año, conviene manejarlo durante la campaña (sensores, monitoreo). Práctica (45 min, 3 bloques): (a) 15 min: en el Copernicus Browser busca un lote agrícola de Carchi y mira el NDVI en 3 fechas distintas; (b) 15 min: anota qué partes del lote son siempre bajas y cuáles cambian; (c) 15 min: clasifica cada patrón como espacial estable o temporal.", duration:45,
+        check:{ q:"La misma esquina rinde poco en 4 años seguidos. ¿Qué tipo de variabilidad es y cómo se maneja?", a:"Espacial estable; con zonas de manejo.", why:"Un patrón que se repite en el tiempo justifica un mapa de zonas fijo; uno que cambia cada año requiere monitoreo durante la campaña." },
+        resources:[
+          { label:"[EN/ES] Copernicus Browser (imágenes Sentinel gratis)", url:"https://browser.dataspace.copernicus.eu/" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: la primera clase", task:"Repaso sin mirar: escribe la definición de AP, los 5 pasos del ciclo y un ejemplo de variabilidad espacial y uno temporal; luego compara con tus notas. Para enseñar: la primera clase funciona mejor con una pregunta y no con una definición. Propuesta: muestra a los estudiantes una imagen NDVI de un potrero de la zona y pregunta «¿por qué este potrero no es verde parejo?». Deja que propongan causas (agua, pendiente, pisoteo, fertilización) y recién entonces da la definición de la ISPA. Escribe tu guion de 10 minutos para esa apertura.", duration:25,
+        check:{ q:"¿Por qué conviene abrir la clase con una imagen y una pregunta y no con la definición?", a:"Porque activa conocimientos previos y da un motivo para la definición.", why:"Los estudiantes recuerdan mejor un concepto que responde a una pregunta que ellos mismos intentaron contestar." },
+        resources:[] },
+    ]},
+  { week:2, phase:"Fase 1 · Fundamentos", title:"Semana 2 — Tecnologías, economía y adopción (y el caso Ecuador)",
+    goals:["Ubicar cada tecnología en el ciclo", "Explicar cuándo la AP es rentable", "Analizar la AP en el minifundio andino"],
+    days:[
+      { skill:"theory", title:"Mapa de tecnologías: posicionar, sensar, aplicar", task:"Tres familias: (1) POSICIONAR: GNSS (autónomo, SBAS, RTK), guiado y autoguiado; (2) SENSAR: satélites, drones, sensores proximales (conductividad eléctrica del suelo, sensores ópticos de cultivo), monitores de rendimiento, estaciones meteorológicas y sensores de humedad; (3) APLICAR: controladores de dosis variable, corte por secciones, drones pulverizadores. Encima de todo, el SOFTWARE: SIG (QGIS), análisis (R/Python) y plataformas. Haz una tabla de 3 columnas con al menos 3 ejemplos por familia y marca cuáles existen hoy en fincas de Carchi o Imbabura.", duration:25,
+        check:{ q:"¿En qué familia va un monitor de rendimiento de una cosechadora?", a:"Sensar.", why:"Mide una variable del cultivo (rendimiento) asociada a una posición; no posiciona ni aplica." },
+        resources:[
+          { label:"[EN] FAO — Agricultura digital", url:"https://www.fao.org/digital-agriculture/en/" },
+        ]},
+      { skill:"analysis", title:"¿Cuándo conviene? La economía de la AP", task:"La evidencia es mixta y eso hay que enseñarlo con honestidad. Un meta-análisis de 61 estudios en maíz, arroz y trigo encontró que el manejo de nutrientes por sitio específico aumentó el rendimiento ~12 % y la rentabilidad ~15 % con ~10 % menos nitrógeno frente a la práctica del agricultor. Pero ensayos de dosis variable de N en otras regiones no mostraron ventaja económica frente a la dosis uniforme bien calculada. La dosis variable rinde más cuando: hay mucha variabilidad espacial, el cultivo responde al insumo, el insumo es caro y el costo de la tecnología se reparte en muchas hectáreas. Escribe para un productor de papa de 5 ha y para una hacienda lechera de 200 ha qué parte de la AP le conviene primero.", duration:25,
+        check:{ q:"Nombra dos condiciones que hacen rentable la dosis variable.", a:"Alta variabilidad espacial y respuesta del cultivo al insumo (también: insumo caro, muchas hectáreas).", why:"Si el cultivo no responde o el lote es uniforme, variar la dosis no cambia el resultado y solo suma costos." },
+        resources:[
+          { label:"[EN] Meta-análisis de manejo de nutrientes por sitio específico (61 estudios)", url:"https://pmc.ncbi.nlm.nih.gov/articles/PMC8429639/" },
+          { label:"[EN] NDSU — Rentabilidad de la dosis variable de nitrógeno", url:"https://www.ndsu.edu/agriculture/node/2107" },
+        ]},
+      { skill:"reading", title:"AP en el minifundio andino: qué sí y qué no", task:"La AP nació en grandes extensiones con maquinaria (EE. UU., Argentina, Brasil). En la Sierra ecuatoriana el contexto es otro: lotes pequeños, pendientes fuertes, labores manuales, cielo nublado gran parte del año. Eso cambia las prioridades: (1) los drones y los sensores de mano suelen ser más útiles que la maquinaria de dosis variable; (2) el satélite óptico sirve menos por las nubes, y el radar (Sentinel-1) o el dron lo complementan; (3) el «actuar» puede ser manual: un mapa de zonas que el jornalero sigue con el celular. Lee una tesis de la UTN sobre monitoreo con drones en papa en Carchi y anota 3 limitaciones que los autores reconocen.", duration:40,
+        check:{ q:"¿Por qué en la Sierra el satélite óptico rinde menos que en la Costa argentina?", a:"Por la nubosidad frecuente.", why:"Los satélites ópticos no ven a través de las nubes; muchas fechas quedan inútiles y hay que recurrir al radar o al dron." },
+        resources:[
+          { label:"[ES] UTN — Monitoreo de plagas en papa con drones, Carchi (tesis)", url:"https://repositorio.utn.edu.ec/handle/123456789/17490" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: el debate de la rentabilidad", task:"Repaso mezclado: (1) define AP; (2) ¿qué es variabilidad temporal?; (3) ubica un dron pulverizador en las 3 familias; (4) da dos condiciones de rentabilidad. Para enseñar: organiza un debate de 15 minutos. Grupo A defiende que una finca de 5 ha de papa debe invertir en AP; grupo B, que no. Cada grupo usa un dato de las lecturas. Cierra mostrando que la respuesta depende de la variabilidad y del costo por hectárea. Escribe las 3 preguntas guía del debate.", duration:25,
+        check:{ q:"En el debate, ¿qué dato decide la discusión?", a:"La variabilidad del lote y el costo de la tecnología por hectárea.", why:"La AP no es buena o mala en general: su valor depende de cuánta variabilidad haya y de cuánto cueste manejarla." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 2 · SEMANAS 3-4: Posicionamiento y datos de campo ====
+  { week:3, phase:"Fase 2 · Posición y datos de campo", title:"Semana 3 — GNSS en el campo: de metros a centímetros",
+    goals:["Comparar GNSS autónomo, SBAS y RTK", "Elegir la precisión según la tarea", "Planificar un muestreo de suelo georreferenciado"],
+    days:[
+      { skill:"theory", title:"Autónomo, SBAS y RTK: qué precisión necesita cada tarea", task:"GNSS autónomo (celular, navegador común): errores de varios metros. SBAS y correcciones satelitales: submétrico. RTK (base + rover, o red NTRIP): 1-3 cm. La pregunta clave no es «cuál es mejor» sino «qué precisión pide la tarea»: muestrear suelo en una grilla de 50 m tolera varios metros; marcar las parcelas de un ensayo o guiar una sembradora entre surcos exige centímetros. También importa la repetibilidad: volver al mismo punto en otra fecha. Ya conoces GNSS de Topografía: aquí el foco es la decisión agronómica. Haz una tabla: tarea → precisión necesaria → equipo mínimo.", duration:25,
+        check:{ q:"Para muestrear suelo en grilla de 50 m, ¿necesitas RTK?", a:"No; un GNSS de pocos metros basta.", why:"El error de unos metros es pequeño frente a la distancia de 50 m entre puntos; RTK solo encarece la tarea." },
+        resources:[
+          { label:"[EN] ESA Navipedia — GNSS (fundamentos)", url:"https://gssc.esa.int/navipedia/index.php/Main_Page" },
+        ]},
+      { skill:"fieldwork", title:"Muestreo de suelo: grilla, zonas o dirigido", task:"Tres estrategias: (1) GRILLA regular (ej. 1 muestra cada 0,5-1 ha): sirve para mapear sin información previa, pero es caro; (2) POR ZONAS: primero haces zonas con NDVI, conductividad o mapas de rendimiento y tomas pocas muestras compuestas por zona; (3) DIRIGIDO: muestras donde el mapa muestra problemas. Cada muestra compuesta se forma con 10-20 submuestras a la misma profundidad. Práctica (50 min): (a) 20 min: en QGIS dibuja un lote de la finca Hueca y crea una grilla de puntos (Vector › Herramientas de investigación › Puntos regulares); (b) 15 min: exporta los puntos al celular (GPX o QField); (c) 15 min: escribe el protocolo: profundidad, submuestras, rotulado.", duration:50,
+        check:{ q:"¿Cuándo conviene el muestreo por zonas frente al de grilla?", a:"Cuando ya tienes información previa (NDVI, conductividad, rendimiento) para delimitar zonas.", why:"Con zonas definidas, pocas muestras compuestas por zona representan bien el lote y el costo baja mucho." },
+        resources:[
+          { label:"[ES] Manual de AP IICA/PROCISUR — Muestreo y mapeo (capítulo, PDF)", url:"https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/999444/1/Muestreomapeo.pdf" },
+          { label:"[ES] QField — recoger datos en el celular con QGIS", url:"https://qfield.org/" },
+        ]},
+      { skill:"theory", title:"Sensores proximales: conductividad eléctrica y sensores de cultivo", task:"La conductividad eléctrica aparente del suelo (CEa), medida con equipos que se arrastran por el lote, se relaciona con textura, humedad, salinidad y profundidad: es barata por hectárea y muy usada para delimitar zonas. Los sensores ópticos ACTIVOS de cultivo (emiten su propia luz) miden un índice tipo NDVI a pocos metros del cultivo, de día o de noche y sin depender de las nubes. Limitación: la CEa no mide nutrientes directamente; hay que calibrarla con muestras de suelo. En un estudio clásico en Misuri, las zonas hechas solo con CEa y elevación coincidieron en un 60-70 % con las zonas obtenidas de 7-10 años de mapas de rendimiento: útil, pero no reemplaza al rendimiento. Escribe una lista de 3 variables que la CEa podría ayudar a explicar en un potrero de ladera.", duration:20,
+        check:{ q:"¿La conductividad eléctrica aparente mide el nitrógeno del suelo?", a:"No directamente.", why:"Responde sobre todo a textura, humedad y sales; se usa para delimitar zonas y luego se calibra con análisis de suelo." },
+        resources:[
+          { label:"[EN] Kitchen et al. 2005 — Zonas de productividad con CEa y elevación (USDA-ARS, PDF)", url:"https://ars.usda.gov/ARSUserFiles/50701000/cswq-0168-150157.pdf" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: práctica de campo con celular", task:"Repaso: (1) ¿qué precisión da RTK?; (2) ¿qué es una muestra compuesta?; (3) ¿qué mide la CEa?; (4) mezcla con semana 1: ¿en qué paso del ciclo entra el muestreo? Para enseñar: una práctica de campo barata. Los estudiantes llevan su celular con QField, caminan a 10 puntos de una grilla y comparan la posición del celular con la de un GNSS RTK (si lo tienes) o con puntos conocidos. Discuten si el error del celular importa para muestrear suelo y para marcar un ensayo. Escribe la hoja de la práctica.", duration:25,
+        check:{ q:"En la práctica, ¿qué conclusión deberían sacar sobre el celular?", a:"Sirve para muestrear suelo, pero no para marcar parcelas de ensayo con precisión.", why:"Unos metros de error no importan en una grilla de 50 m, pero sí en parcelas de pocos metros." },
+        resources:[] },
+    ]},
+  { week:4, phase:"Fase 2 · Posición y datos de campo", title:"Semana 4 — Mapas de rendimiento y limpieza de datos",
+    goals:["Entender cómo mide un monitor de rendimiento", "Limpiar datos de rendimiento", "Aplicar la idea con cosecha manual georreferenciada"],
+    days:[
+      { skill:"theory", title:"Cómo mide un monitor de rendimiento (y por qué se equivoca)", task:"Una cosechadora con monitor registra cada 1-2 segundos: posición GNSS, flujo de grano, humedad, velocidad y ancho de corte. El rendimiento se calcula con esos datos. Errores típicos: el retraso entre el corte y el sensor de flujo, los arranques y paradas, las cabeceras, el ancho de corte incompleto y los traslapes. Por eso un mapa crudo tiene puntos absurdos (0 o valores enormes) que hay que filtrar. En la Sierra casi no hay cosechadoras con monitor, pero la lógica es la misma con cosecha manual: pesar la producción por sub-parcela y georreferenciarla. Escribe una lista de 5 errores y cómo se verían en el mapa.", duration:25,
+        check:{ q:"¿Por qué aparecen valores muy bajos al inicio de cada pasada?", a:"Por el retraso entre el corte y el sensor de flujo, y por las aceleraciones.", why:"El grano tarda segundos en llegar al sensor; en esos segundos el monitor registra flujo bajo aunque la cosechadora ya esté cortando." },
+        resources:[
+          { label:"[ES] Manual de AP IICA/PROCISUR — Creación de mapas (capítulo, PDF)", url:"https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/999436/1/Creacionmapas.pdf" },
+        ]},
+      { skill:"code", title:"Limpieza de datos de rendimiento en R", task:"Práctica (60 min, 3 bloques). (a) 20 min: carga un CSV de puntos de rendimiento (X, Y, rendimiento, velocidad) con read.csv y conviértelo a capa espacial con terra::vect(). (b) 20 min: aplica filtros sencillos y documenta cuántos puntos elimina cada uno: rendimiento ≤ 0; velocidad fuera de un rango razonable; valores fuera de media ± 3 desviaciones estándar. (c) 20 min: haz un mapa antes y después con plot() y un histograma de cada versión. Si no tienes datos reales, simula 2 000 puntos con un gradiente de ladera más ruido y algunos valores erróneos a propósito.", duration:60,
+        check:{ q:"¿Por qué hay que informar cuántos puntos elimina cada filtro?", a:"Para que la limpieza sea transparente y reproducible.", why:"Si se eliminan demasiados puntos o siempre de la misma zona, el mapa final puede quedar sesgado sin que nadie lo note." },
+        resources:[
+          { label:"[EN] rspatial.org — Análisis espacial en R con terra", url:"https://rspatial.org/" },
+        ]},
+      { skill:"fieldwork", title:"Rendimiento sin cosechadora: cosecha por sub-parcelas", task:"Alternativa realista para papa o pasto: (1) divide el lote en sub-parcelas (ej. cuadrantes de 1 m² repartidos en una grilla o franjas de 10 m); (2) cosecha y pesa cada una; (3) anota la posición GNSS del centro. En pastos se usa el aforo: cortar el forraje en un marco de 0,25-1 m², secar y pesar. Estos datos sirven para calibrar un índice de dron o de satélite (ej. relación NDVI-biomasa). Escribe el protocolo para 20 cuadrantes en un potrero: materiales, tiempo estimado, planilla de campo.", duration:40,
+        check:{ q:"¿Para qué sirven los cuadrantes cosechados además del rendimiento?", a:"Para calibrar índices de dron o satélite (ej. NDVI frente a biomasa).", why:"Un índice solo es útil si se relaciona con la variable real medida en el campo." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: el mapa con errores", task:"Repaso: (1) 3 errores del monitor; (2) 2 filtros de limpieza; (3) qué es un aforo; (4) mezcla: ¿qué precisión GNSS necesitas para ubicar cuadrantes de 1 m²? Para enseñar: entrega a los estudiantes un mapa de rendimiento con errores puestos a propósito (un pico, una pasada vacía, una cabecera) y pide que los encuentren antes de enseñarles los filtros. Así entienden por qué hay que limpiar. Prepara ese mapa con tu script de la clase anterior.", duration:25,
+        check:{ q:"¿Qué ventaja tiene que los estudiantes busquen los errores antes de ver los filtros?", a:"Entienden el motivo de cada filtro en lugar de aplicarlo de memoria.", why:"Descubrir el problema primero hace que la solución tenga sentido." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 3 · SEMANAS 5-6: Geoestadística y zonas de manejo ====
+  { week:5, phase:"Fase 3 · Mapas y zonas de manejo", title:"Semana 5 — De puntos a mapas: interpolación y kriging",
+    goals:["Comparar IDW y kriging", "Leer un variograma", "Validar un mapa interpolado"],
+    days:[
+      { skill:"theory", title:"IDW frente a kriging y el variograma", task:"Interpolar es estimar el valor en lugares no muestreados. IDW (distancia inversa) pondera por cercanía: simple, pero no usa la estructura espacial de los datos. El kriging primero estudia esa estructura con el VARIOGRAMA: cuánto se parecen dos puntos según su distancia. Tres partes: pepita (variación a distancia casi cero, incluye error de medida), meseta (varianza total) y rango (distancia a partir de la cual los puntos ya no se parecen). Dato práctico: si el rango es menor que la distancia entre tus muestras, el kriging no puede hacer mucho; la grilla fue muy abierta. Dibuja un variograma y señala sus tres partes.", duration:25,
+        check:{ q:"El rango del variograma es 30 m y muestreaste cada 100 m. ¿Qué significa?", a:"Que la grilla es demasiado abierta para captar la variabilidad.", why:"Los puntos están más lejos que el rango, así que son casi independientes y la interpolación no aporta información entre ellos." },
+        resources:[
+          { label:"[EN] gstat — geoestadística en R", url:"https://r-spatial.github.io/gstat/" },
+        ]},
+      { skill:"code", title:"Kriging de una propiedad del suelo en R", task:"Práctica (60 min). (a) 15 min: con datos de muestreo (reales o simulados: 60 puntos con pH o materia orgánica), calcula el variograma experimental con gstat::variogram(). (b) 20 min: ajusta un modelo (esférico o exponencial) con fit.variogram() y anota pepita, meseta y rango. (c) 25 min: haz kriging ordinario sobre una grilla de 5 m y compáralo con IDW. Guarda ambos mapas como GeoTIFF con terra::writeRaster() para abrirlos en QGIS.", duration:60,
+        check:{ q:"¿Qué parte del variograma incluye el error de medición del laboratorio?", a:"La pepita (nugget).", why:"El error de medida y la variación a distancias menores que la mínima muestreada aparecen como variación a distancia cero." },
+        resources:[
+          { label:"[EN] rspatial — Interpolación (IDW y kriging)", url:"https://rspatial.org/analysis/4-interpolation.html" },
+        ]},
+      { skill:"analysis", title:"Validación cruzada: ¿qué mapa es mejor?", task:"Un mapa bonito no es necesariamente correcto. La validación cruzada deja fuera un punto, lo estima con los demás y compara: se repite con todos. Indicadores: error medio (sesgo, debería ser cercano a 0) y raíz del error cuadrático medio (RMSE, cuanto menor mejor). Con gstat::krige.cv() compara el kriging y el IDW de la clase anterior. Escribe cuál ganó y por cuánto. Si la diferencia es pequeña, IDW puede bastar para la decisión agronómica: lo importante es si cambiaría la dosis recomendada.", duration:40,
+        check:{ q:"Un mapa tiene error medio de +0,4 y otro de 0,0 con RMSE parecido. ¿Cuál prefieres?", a:"El de error medio 0,0.", why:"Un error medio distinto de cero indica sesgo: el mapa sobrestima o subestima de forma sistemática." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: el variograma con cuerdas", task:"Repaso: (1) pepita, meseta, rango; (2) diferencia IDW-kriging; (3) qué es el RMSE; (4) mezcla: ¿por qué conviene más muestrear por zonas que en una grilla abierta? Para enseñar el variograma sin fórmulas: en el aula o el patio, ubica a los estudiantes como «puntos de muestreo» con un valor en una tarjeta. Mide distancias por parejas y anota la diferencia de valores al cuadrado. Al graficar las parejas cercanas y lejanas aparece la forma del variograma. Conecta con tu curso de Estadística Espacial.", duration:25,
+        check:{ q:"En la dinámica, ¿qué deberían ver en las parejas cercanas?", a:"Diferencias pequeñas, que crecen con la distancia hasta estabilizarse.", why:"Esa es la forma del variograma: los puntos cercanos se parecen más que los lejanos, hasta el rango." },
+        resources:[] },
+    ]},
+  { week:6, phase:"Fase 3 · Mapas y zonas de manejo", title:"Semana 6 — Zonas de manejo",
+    goals:["Delimitar zonas con k-means", "Elegir el número de zonas", "Validar que las zonas tienen sentido agronómico"],
+    days:[
+      { skill:"theory", title:"Qué es una zona de manejo y con qué se arma", task:"Una zona de manejo es un área del lote con potencial de rendimiento y necesidad de insumos parecidos, que conviene manejar igual. Insumos típicos: mapas de rendimiento de varios años, CEa, elevación y pendiente, NDVI histórico, propiedades del suelo. Métodos más usados: k-means y fuzzy c-means, a menudo sobre componentes principales (PCA). Ojo: estos métodos no consideran la posición, así que pueden salir «manchas» pequeñas y sueltas; se corrigen con suavizado o eliminando polígonos chicos. En una comparación de 5 métodos en Bélgica, k-means con variables normalizadas funcionó mejor. Anota qué capas usarías en un potrero de ladera sin mapas de rendimiento.", duration:25,
+        check:{ q:"¿Por qué hay que normalizar las variables antes de k-means?", a:"Para que una variable con números grandes no domine la agrupación.", why:"k-means usa distancias; sin normalizar, la elevación en metros pesaría mucho más que un índice entre 0 y 1." },
+        resources:[
+          { label:"[EN] Javadi et al. 2022 — Clustering y suavizado para zonas de manejo", url:"https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8779988/" },
+        ]},
+      { skill:"code", title:"Zonas con k-means en R y QGIS", task:"Práctica (60 min). (a) 15 min: apila en R 3-4 rásteres del mismo lote (elevación, pendiente, NDVI medio de varias fechas, pH interpolado) con terra::rast() y normalízalos de 0 a 1. (b) 20 min: aplica kmeans() con 2, 3, 4 y 5 grupos y guarda cada resultado. (c) 15 min: suaviza con un filtro de moda (terra::focal) y elimina polígonos menores a un área mínima manejable. (d) 10 min: abre los mapas en QGIS y compáralos con tu conocimiento del lote.", duration:60,
+        check:{ q:"Después de k-means aparecen 40 manchas de 20 m². ¿Qué haces?", a:"Suavizar y eliminar polígonos menores a un área mínima manejable.", why:"Nadie puede manejar distinto una mancha de 20 m²; la zona debe tener un tamaño práctico." },
+        resources:[
+          { label:"[ES] Manual de AP IICA/PROCISUR (capítulo de unidades de manejo, PDF)", url:"https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/999435/1/Manualagricultura.pdf" },
+        ]},
+      { skill:"analysis", title:"¿Cuántas zonas? Criterios estadísticos y prácticos", task:"Criterios estadísticos: índices de desempeño difuso (FPI) y entropía de clasificación normalizada (NCE), propuestos para el programa MZA: se busca el número de zonas donde ambos son mínimos. Criterio agronómico: ¿las zonas difieren en algo que importe? Pruébalo con un ANOVA de una vía del pH o del rendimiento entre zonas, seguido de Tukey: si dos zonas no difieren, júntalas. Criterio práctico: más de 3-4 zonas rara vez se manejan en una finca pequeña. Haz el ANOVA con tus zonas de la clase anterior y decide el número final.", duration:45,
+        check:{ q:"El ANOVA muestra que las zonas 2 y 3 no difieren en rendimiento. ¿Qué haces?", a:"Unirlas en una sola zona.", why:"Si no difieren en la variable que guía la decisión, manejarlas distinto no tiene sentido." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: zonas en papel", task:"Repaso: (1) 3 capas para hacer zonas; (2) por qué normalizar; (3) cómo validar con ANOVA; (4) mezcla: ¿la CEa mide nutrientes? Para enseñar k-means sin software: entrega una hoja con 20 puntos en un plano (dos variables) y pide formar 3 grupos a mano siguiendo los pasos del algoritmo: elegir 3 centros, asignar cada punto al más cercano, recalcular centros, repetir. Después muestran el mismo ejercicio en R. Esta dinámica conecta muy bien con tus clases de diseño experimental (ANOVA entre zonas).", duration:25,
+        check:{ q:"¿Cuáles son los dos pasos que k-means repite?", a:"Asignar cada punto al centro más cercano y recalcular los centros.", why:"El algoritmo alterna esos dos pasos hasta que los grupos dejan de cambiar." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 4 · SEMANAS 7-8: Teledetección satelital ====
+  { week:7, phase:"Fase 4 · Teledetección satelital", title:"Semana 7 — Firmas espectrales e índices de vegetación",
+    goals:["Explicar por qué la vegetación refleja el infrarrojo", "Calcular NDVI, NDRE y otros índices", "Reconocer los límites de cada índice"],
+    days:[
+      { skill:"theory", title:"La firma espectral de una planta", task:"La hoja sana absorbe mucho rojo (lo usa la clorofila) y refleja mucho infrarrojo cercano (por la estructura interna de la hoja). Entre ambos está el «borde rojo» (red edge), muy sensible al contenido de clorofila. Una planta estresada refleja más rojo y menos infrarrojo. El suelo desnudo tiene una curva casi plana y el agua absorbe el infrarrojo. Toda la teledetección agrícola se basa en estas diferencias. Busca una gráfica de firmas espectrales de vegetación, suelo y agua y dibújala en tus notas marcando rojo, borde rojo e infrarrojo.", duration:20,
+        check:{ q:"¿Por qué una planta sana se ve brillante en el infrarrojo cercano?", a:"Por la estructura interna de la hoja, que dispersa y refleja esa luz.", why:"La clorofila absorbe el rojo, pero las células del mesófilo reflejan con fuerza el infrarrojo cercano." },
+        resources:[
+          { label:"[EN] USGS — Qué es el NDVI (Landsat)", url:"https://www.usgs.gov/landsat-missions/landsat-normalized-difference-vegetation-index" },
+        ]},
+      { skill:"calculation", title:"NDVI, NDRE, GNDVI, SAVI: fórmulas y cuándo usar cada uno", task:"NDVI = (NIR − Rojo) / (NIR + Rojo): el clásico, pero se SATURA en cultivos densos (ya no distingue entre mucho y muchísimo follaje). NDRE = (NIR − RedEdge) / (NIR + RedEdge): más sensible a la clorofila y al nitrógeno y satura más tarde; útil en cultivos ya cerrados. GNDVI usa el verde en lugar del rojo. SAVI añade un factor L (≈0,5) para reducir el efecto del suelo cuando el cultivo cubre poco. Calcula a mano el NDVI y el NDRE para: NIR = 0,45, Rojo = 0,05, RedEdge = 0,25. Luego para una planta estresada con NIR = 0,30, Rojo = 0,10, RedEdge = 0,22.", duration:25,
+        check:{ q:"Con NIR = 0,45 y Rojo = 0,05, ¿cuánto vale el NDVI?", a:"0,80.", why:"(0,45 − 0,05) / (0,45 + 0,05) = 0,40 / 0,50 = 0,80." },
+        resources:[
+          { label:"[EN] Sentinel Hub — scripts de índices (NDVI, NDRE y más)", url:"https://custom-scripts.sentinel-hub.com/" },
+        ]},
+      { skill:"software", title:"Sentinel-2 en el Copernicus Browser", task:"Sentinel-2 tiene 13 bandas: las del visible y del infrarrojo cercano a 10 m, las de borde rojo a 20 m y otras a 60 m; pasa cada pocos días por el mismo lugar. Es gratis. Práctica (45 min): (a) 15 min: en el Copernicus Browser ubica una zona agrícola de Carchi, filtra por nubosidad y busca las fechas sin nubes del último año (¿cuántas hay?); (b) 15 min: visualiza NDVI y color falso (NIR-Rojo-Verde) en la mejor fecha; (c) 15 min: descarga la imagen y ábrela en QGIS. Anota cuántas fechas útiles encontraste: es un dato clave para tus clases.", duration:45,
+        check:{ q:"¿Por qué las bandas de borde rojo de Sentinel-2 dan mapas menos detallados que el NDVI?", a:"Porque tienen 20 m de resolución y no 10 m.", why:"Las bandas de borde rojo de Sentinel-2 se adquieren a 20 m, así que el NDRE satelital es más grueso que el NDVI de 10 m." },
+        resources:[
+          { label:"[EN] SentiWiki — Misión Sentinel-2", url:"https://sentiwiki.copernicus.eu/web/s2-mission" },
+          { label:"[EN/ES] Copernicus Browser", url:"https://browser.dataspace.copernicus.eu/" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: la hoja y el celular", task:"Repaso: (1) por qué la hoja sana refleja infrarrojo; (2) fórmula del NDVI; (3) qué índice usar en cultivo denso; (4) mezcla: ¿el NDVI medio de varias fechas sirve para hacer zonas? Para enseñar: muchas cámaras de celular captan un poco de infrarrojo. Apunta el control remoto del televisor a la cámara: se ve la luz infrarroja que el ojo no ve. Así los estudiantes «ven» que existe una luz invisible. Luego muestras la firma espectral. Prepara también 3 ejercicios de cálculo de NDVI con su respuesta.", duration:25,
+        check:{ q:"¿Qué índice elegirías para un potrero muy denso y por qué?", a:"NDRE, porque satura más tarde que el NDVI.", why:"En follaje denso el NDVI ya no cambia aunque aumente la biomasa; el borde rojo sigue respondiendo." },
+        resources:[] },
+    ]},
+  { week:8, phase:"Fase 4 · Teledetección satelital", title:"Semana 8 — Series de tiempo, nubes y radar",
+    goals:["Construir una serie de NDVI de un lote", "Manejar el problema de las nubes", "Saber cuándo usar Sentinel-1"],
+    days:[
+      { skill:"theory", title:"Nubes en los Andes: máscaras y alternativas", task:"En la Sierra, gran parte de las imágenes ópticas tienen nubes o sombras de nubes. Estrategias: (1) máscara de nubes con la capa de clasificación de escena de Sentinel-2 (SCL); (2) compuestos: usar la mediana de varias fechas en un periodo; (3) radar Sentinel-1, que atraviesa las nubes (no mide clorofila sino estructura y humedad: útil para detectar cambios como corte de pasto, siembra o cosecha); (4) dron cuando se necesita una fecha precisa. Escribe para tu zona qué estrategia usarías para seguir un cultivo de papa de 6 meses.", duration:25,
+        check:{ q:"¿Qué ventaja tiene Sentinel-1 frente a Sentinel-2 en Carchi?", a:"Ve a través de las nubes.", why:"El radar usa microondas propias que atraviesan las nubes; el sensor óptico depende de la luz solar reflejada." },
+        resources:[
+          { label:"[EN] SentiWiki — Misión Sentinel-1 (radar)", url:"https://sentiwiki.copernicus.eu/web/s1-mission" },
+        ]},
+      { skill:"code", title:"Serie temporal de NDVI con sits (R)", task:"Práctica (60 min). El paquete sits (INPE) trabaja cubos de datos de satélite en R. (a) 20 min: sigue el capítulo de inicio del libro de sits y crea un cubo de Sentinel-2 para un área pequeña (un lote o un potrero) y un año, desde un proveedor gratuito. (b) 20 min: calcula NDVI y aplica la máscara de nubes. (c) 20 min: extrae la serie del centro del lote y grafícala. Identifica siembra, máximo y cosecha. Si el cubo tarda mucho, reduce el área o el periodo.", duration:60,
+        check:{ q:"En la serie de NDVI de un cultivo anual, ¿qué forma esperas?", a:"Bajo al inicio, sube hasta un máximo y baja hacia la cosecha.", why:"El NDVI sigue el desarrollo del follaje: suelo desnudo, crecimiento, cierre del cultivo y senescencia." },
+        resources:[
+          { label:"[EN] Libro de sits — Satellite Image Time Series", url:"https://e-sensing.github.io/sitsbook/" },
+        ]},
+      { skill:"software", title:"Google Earth Engine: lo mismo en la nube", task:"Earth Engine procesa años de imágenes sin descargarlas. Práctica (45 min): (a) 15 min: crea tu cuenta (uso académico) y abre el editor de código; (b) 20 min: filtra Sentinel-2 sobre tu lote, enmascara nubes, calcula NDVI y haz un gráfico de la serie con ui.Chart; (c) 10 min: compara con la serie de sits. Anota ventajas (velocidad, sin descargas) y desventajas (cuenta, dependencia de Google, JavaScript).", duration:45,
+        check:{ q:"Nombra una ventaja y una desventaja de Earth Engine para tus estudiantes.", a:"Ventaja: procesa mucho sin descargar. Desventaja: requiere cuenta y depende de un servicio externo.", why:"Para docencia conviene equilibrar rapidez con herramientas libres que los estudiantes puedan seguir usando." },
+        resources:[
+          { label:"[EN] Google Earth Engine — guías", url:"https://developers.google.com/earth-engine/guides" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: ¿cuántas fechas útiles hubo?", task:"Repaso: (1) qué es la capa SCL; (2) qué mide Sentinel-1; (3) forma de la curva de NDVI de un cultivo; (4) mezcla: ¿por qué el NDVI satura? Para enseñar: actividad «el inventario de nubes». Cada grupo revisa un año de Sentinel-2 en un lote distinto de la provincia y cuenta las fechas útiles. Con los datos de todos se arma un gráfico de fechas útiles por mes: los estudiantes descubren solos la temporada seca y la lluviosa y entienden por qué el dron y el radar importan aquí.", duration:25,
+        check:{ q:"¿Qué aprenden los estudiantes con el inventario de nubes?", a:"En qué meses hay imágenes útiles y por qué hacen falta el dron o el radar.", why:"El dato propio de su zona convence más que una explicación general." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 5 · SEMANAS 9-10: Drones ====
+  { week:9, phase:"Fase 5 · Drones", title:"Semana 9 — Planificar y volar un dron multiespectral",
+    goals:["Calcular GSD y solape", "Planificar un vuelo seguro y legal", "Calibrar la reflectancia"],
+    days:[
+      { skill:"theory", title:"Sensores y resolución: GSD, altura y solape", task:"Un dron multiespectral típico (tipo Mavic 3M) lleva una cámara RGB y cámaras de verde, rojo, borde rojo e infrarrojo cercano, más un sensor de luz incidente. El GSD (tamaño del píxel en el terreno) crece con la altura: más alto = más área por vuelo pero menos detalle. Para mapear se usa un solape frontal y lateral alto (en vegetación, ≈75-80 %) porque las plantas se mueven y tienen poca textura para unir fotos. En ladera, el dron debe seguir el terreno o el GSD cambia de arriba abajo. Calcula cuánto tarda en cubrir 5 ha a dos alturas distintas con tu software de vuelo.", duration:25,
+        check:{ q:"Si subes el vuelo al doble de altura, ¿qué pasa con el GSD?", a:"Se duplica (cada píxel cubre el doble de lado).", why:"El GSD es proporcional a la altura de vuelo para una misma cámara." },
+        resources:[
+          { label:"[EN] DJI — Características de la Mavic 3 Multispectral", url:"https://enterprise-insights.dji.com/blog/mavic-3-multispectral-top-features" },
+        ]},
+      { skill:"theory", title:"Calibración radiométrica: panel o sensor de luz", task:"Las cámaras miden brillo, no reflectancia. Para comparar fechas hay que convertir a reflectancia. El sensor de luz incidente del dron corrige los cambios de luz durante el vuelo, pero para valores absolutos y comparaciones entre fechas se recomienda además fotografiar un PANEL de calibración antes o después de cada vuelo. Usuarios han reportado reflectancias poco realistas usando solo el sensor, aunque el índice puede seguir siendo útil dentro del mismo vuelo. Regla para clase: vuelo único → sensor suficiente para comparar zonas; varias fechas → panel siempre. Escribe el procedimiento del panel paso a paso.", duration:25,
+        check:{ q:"Vas a comparar el NDVI de un potrero en marzo y en junio. ¿Basta el sensor de luz?", a:"No conviene; usa panel de calibración en cada vuelo.", why:"Para comparar fechas se necesita reflectancia absoluta, y el panel es la referencia más confiable." },
+        resources:[
+          { label:"[EN] Pix4D — ¿Hace falta calibrar la Mavic 3M? (foro)", url:"https://community.pix4d.com/t/mavic-3m-agmultispectral-is-calibration-required-in-pix4d-mapper/29828" },
+          { label:"[EN] OpenDroneMap — calibración radiométrica de la Mavic 3M (foro)", url:"https://community.opendronemap.org/t/radiometric-calibration-seems-wrong-for-the-dji-mavic-3m/22693" },
+        ]},
+      { skill:"fieldwork", title:"Plan de vuelo, seguridad y normativa", task:"Lista de verificación antes de volar: permisos y normativa vigente de la Dirección General de Aviación Civil del Ecuador; distancia a aeropuertos y zonas restringidas; altura máxima permitida; viento (las cámaras multiespectrales pierden calidad con viento fuerte); hora (cerca del mediodía solar, cielo despejado o nublado parejo; evitar nubes que pasan); baterías; puntos de control si se necesita precisión absoluta (o RTK). Práctica (40 min): arma tu plan de vuelo para un potrero de la finca Hueca con altura, GSD, solape, tiempo y número de baterías.", duration:40,
+        check:{ q:"¿Por qué evitar volar con nubes que pasan rápido?", a:"Porque la luz cambia entre fotos y genera parches de distinto brillo.", why:"Los cambios bruscos de iluminación dificultan la corrección radiométrica y producen mosaicos manchados." },
+        resources:[
+          { label:"[ES] Dirección General de Aviación Civil del Ecuador", url:"https://www.aviacioncivil.gob.ec/" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: el vuelo demostrativo", task:"Repaso: (1) qué es el GSD; (2) solape recomendado en vegetación; (3) cuándo usar panel; (4) mezcla: ¿qué índice da el borde rojo y por qué importa? Para enseñar: el vuelo demostrativo funciona si cada estudiante tiene un rol (piloto, observador, panel, planilla, GNSS de puntos de control). Antes del vuelo, cada grupo predice en un croquis dónde estará el NDVI más bajo; después del procesamiento comparan su predicción. Escribe la hoja de roles.", duration:25,
+        check:{ q:"¿Para qué sirve que predigan el mapa antes del vuelo?", a:"Para contrastar su intuición con los datos y discutir las diferencias.", why:"Predecir y luego verificar fija mejor el aprendizaje que solo mirar el resultado." },
+        resources:[] },
+    ]},
+  { week:10, phase:"Fase 5 · Drones", title:"Semana 10 — Procesar imágenes de dron",
+    goals:["Generar ortomosaico y modelo de superficie", "Calcular índices en QGIS", "Extraer estadísticas por zona"],
+    days:[
+      { skill:"processing", title:"De fotos a ortomosaico (OpenDroneMap)", task:"La fotogrametría une cientos de fotos: encuentra puntos comunes, reconstruye la geometría 3D y genera un ortomosaico (imagen sin distorsión) y un modelo digital de superficie (MDS). Software: comerciales (DJI Terra, Pix4D, Metashape) o libres (OpenDroneMap / WebODM). Práctica (60 min): (a) 15 min: instala WebODM o usa un conjunto de fotos de ejemplo; (b) 30 min: procesa con la opción multiespectral si tus fotos lo son, o RGB si no; (c) 15 min: revisa el reporte de calidad (GSD final, puntos de amarre, error de puntos de control).", duration:60,
+        check:{ q:"¿Qué dos productos principales salen del procesamiento?", a:"El ortomosaico y el modelo digital de superficie.", why:"El ortomosaico da la imagen corregida y el MDS la altura de la superficie, útil para pendiente o altura de cultivo." },
+        resources:[
+          { label:"[EN] OpenDroneMap — procesamiento libre de imágenes de dron", url:"https://www.opendronemap.org/" },
+        ]},
+      { skill:"software", title:"Índices y zonas en QGIS", task:"Práctica (50 min). (a) 15 min: abre el ortomosaico multiespectral en QGIS y calcula NDVI y NDRE con la Calculadora ráster. (b) 15 min: reclasifica en 3 clases (bajo, medio, alto) con cortes por cuantiles. (c) 20 min: con Estadísticas zonales obtén el NDVI medio de cada zona de manejo de la semana 6 o de cada potrero. Guarda una tabla para la clase.", duration:50,
+        check:{ q:"¿Qué herramienta de QGIS da el NDVI medio de cada potrero?", a:"Estadísticas zonales.", why:"Resume los valores del ráster dentro de cada polígono (media, mínimo, máximo, etc.)." },
+        resources:[
+          { label:"[ES] Manual de usuario de QGIS (documentación oficial)", url:"https://docs.qgis.org/latest/es/docs/user_manual/" },
+        ]},
+      { skill:"analysis", title:"Del índice a la variable real: calibrar con el campo", task:"Un mapa de NDVI no dice cuántos kg de materia seca hay. Hay que CALIBRAR: medir en el campo (aforos, conteo de plantas, clorofila con medidor portátil) en puntos ubicados con GNSS y relacionar con el índice del dron mediante regresión. Práctica (40 min): con 15-20 aforos (reales o simulados) ajusta en R una regresión lineal biomasa ~ NDVI, revisa el R² y los residuos y aplica la ecuación al ráster para obtener un mapa de biomasa. Discute: ¿la relación se mantiene en el potrero vecino y en otra fecha?", duration:40,
+        check:{ q:"¿Puedes usar la ecuación NDVI-biomasa de marzo para un vuelo de agosto?", a:"No sin verificar; la relación cambia con la fecha y el estado del pasto.", why:"La calibración depende de las condiciones del día y del cultivo; hay que validarla con algunos aforos nuevos." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: de la foto a la decisión", task:"Repaso: (1) qué es un ortomosaico; (2) cómo se calcula NDVI en QGIS; (3) por qué calibrar con aforos; (4) mezcla: ¿qué es una zona de manejo? Para enseñar: cierra la unidad de drones con una pregunta de decisión, no técnica: «Con este mapa de biomasa, ¿en qué orden pastorearías los 5 potreros?». Así los estudiantes ven que el mapa sirve para decidir. Escribe la rúbrica corta (3 criterios) para evaluar esa respuesta.", duration:25,
+        check:{ q:"¿Por qué terminar con una pregunta de decisión?", a:"Porque el objetivo de la AP es decidir mejor, no hacer mapas.", why:"Si el mapa no cambia una decisión, no aporta valor al productor." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 6 · SEMANAS 11-12: Decidir, aplicar y evaluar ====
+  { week:11, phase:"Fase 6 · Decidir, aplicar y evaluar", title:"Semana 11 — Mapas de prescripción y dosis variable",
+    goals:["Convertir zonas en un mapa de prescripción", "Conocer cómo aplica la maquinaria", "Adaptar la dosis variable a labores manuales"],
+    days:[
+      { skill:"theory", title:"Del mapa de zonas a la prescripción", task:"Una prescripción asigna una dosis a cada zona (kg/ha de fertilizante, semillas/ha, litros/ha). Se basa en: el análisis de suelo de cada zona, el rendimiento esperado y una recomendación agronómica (ej. curva de respuesta). Dos lógicas opuestas: dar MÁS a las zonas de mayor potencial (para que expresen su rendimiento) o dar MÁS a las zonas pobres (para corregirlas). Cuál conviene depende del insumo y del factor que limita. Escribe, para tus 3 zonas de la semana 6, una prescripción de nitrógeno justificando la lógica que elegiste.", duration:25,
+        check:{ q:"¿Siempre conviene dar más fertilizante a la zona de peor rendimiento?", a:"No; depende de qué limita el rendimiento en esa zona.", why:"Si la zona rinde poco por falta de agua o por suelo pedregoso, más fertilizante no la mejora y se desperdicia." },
+        resources:[
+          { label:"[ES] INTA — Dosis variable de N en cebada por zonas (artículo)", url:"https://repositorio.inta.gob.ar/handle/20.500.12123/2441" },
+        ]},
+      { skill:"software", title:"Crear el archivo de prescripción en QGIS", task:"Práctica (45 min). (a) 15 min: a la capa de zonas añade un campo DOSIS (número) con la calculadora de campos. (b) 15 min: exporta como shapefile o GeoJSON en coordenadas geográficas (muchos controladores lo piden así) y revisa el formato que exige el equipo. (c) 15 min: genera además una versión «para el celular»: el mismo mapa en QField con colores por dosis, para aplicaciones manuales o con bomba de mochila.", duration:45,
+        check:{ q:"¿Qué campo mínimo necesita un archivo de prescripción?", a:"Un campo numérico con la dosis de cada polígono.", why:"El controlador lee la dosis del polígono donde está la máquina y ajusta la salida." },
+        resources:[
+          { label:"[EN] AEF — ISOBUS (comunicación entre tractor e implemento)", url:"https://www.aef-online.org/" },
+        ]},
+      { skill:"theory", title:"Maquinaria de dosis variable y drones pulverizadores", task:"La aplicación variable con maquinaria necesita: GNSS, un controlador que lea la prescripción y un actuador que cambie la dosis (válvulas, motores de distribución). ISOBUS es el estándar que permite que tractor e implemento de marcas distintas se entiendan. El corte por secciones evita superposiciones en cabeceras. Los drones pulverizadores también aceptan mapas de prescripción y son viables en ladera donde el tractor no entra, pero tienen normas propias de seguridad y de uso de agroquímicos. Escribe ventajas y riesgos de los drones pulverizadores en la Sierra.", duration:25,
+        check:{ q:"¿Qué problema resuelve ISOBUS?", a:"La compatibilidad entre tractores e implementos de distintas marcas.", why:"Sin un estándar común, cada monitor solo funcionaría con equipos de su misma marca." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: la prescripción discutida", task:"Repaso: (1) dos lógicas de prescripción; (2) qué contiene el archivo; (3) qué es ISOBUS; (4) mezcla: ¿qué precisión GNSS necesita la aplicación variable? Para enseñar: cada grupo recibe el mismo mapa de zonas pero un cultivo y un factor limitante distintos (agua, fósforo, pH). Proponen su prescripción y la defienden ante la clase. Cierras mostrando que el mismo mapa da prescripciones distintas según el diagnóstico.", duration:25,
+        check:{ q:"¿Qué aprenden con el mismo mapa y distintos factores limitantes?", a:"Que la prescripción depende del diagnóstico agronómico, no solo del mapa.", why:"El mapa muestra dónde hay diferencias; el diagnóstico explica por qué y qué hacer." },
+        resources:[] },
+    ]},
+  { week:12, phase:"Fase 6 · Decidir, aplicar y evaluar", title:"Semana 12 — Evaluar: ensayos en finca (on-farm)",
+    goals:["Diseñar un ensayo en franjas", "Analizarlo con lo que ya enseñas (DBCA)", "Decidir con números si la AP funcionó"],
+    days:[
+      { skill:"theory", title:"Por qué hace falta un testigo", task:"Si aplicas dosis variable y el rendimiento sube, ¿fue por la dosis variable o porque llovió mejor? Sin testigo no se sabe. Los ensayos en finca (on-farm experimentation) ponen franjas con dosis uniforme y franjas con dosis variable (o varias dosis) repetidas a lo largo del lote, y comparan con el monitor de rendimiento o con cosecha por sub-parcelas. Iniciativas como DIFM (Data-Intensive Farm Management) automatizan estos ensayos a escala de lote. Este es el puente perfecto con tu materia de Diseño Experimental. Escribe por qué un ensayo en franjas es un tipo de DBCA.", duration:25,
+        check:{ q:"¿Por qué un ensayo en franjas repetidas a lo largo del lote se parece a un DBCA?", a:"Porque cada repetición actúa como un bloque que agrupa condiciones parecidas.", why:"Las franjas vecinas comparten suelo y pendiente; comparar dentro de cada bloque reduce el error." },
+        resources:[
+          { label:"[EN] DIFM — Data-Intensive Farm Management (ensayos en finca)", url:"https://publish.illinois.edu/data-intensive-farm-managment/" },
+        ]},
+      { skill:"fieldwork", title:"Diseñar un ensayo en franjas en la finca", task:"Práctica (45 min). (a) 15 min: en QGIS dibuja un lote y divídelo en 4 bloques en el sentido de la pendiente o del cambio de suelo. (b) 15 min: dentro de cada bloque, asigna al azar 3 tratamientos en franjas (testigo uniforme, dosis variable, dosis alta), con el ancho de la máquina o de la labor manual. (c) 15 min: escribe el plan: qué se mide, cómo y cuándo; tamaño mínimo de cada franja; bordes que no se cosechan.", duration:45,
+        check:{ q:"¿Por qué se deja un borde sin cosechar entre franjas?", a:"Para evitar el efecto de la franja vecina.", why:"Las plantas del borde pueden recibir fertilizante o sombra de la franja contigua y sesgar la comparación." },
+        resources:[] },
+      { skill:"code", title:"Analizar el ensayo en R", task:"Práctica (45 min). Con datos simulados de tu diseño (4 bloques × 3 tratamientos): (a) 15 min: ANOVA de un DBCA con aov(rendimiento ~ bloque + tratamiento); (b) 15 min: comparaciones de Tukey; (c) 15 min: análisis económico: ingreso extra menos costo extra de la dosis variable (servicio de mapas, equipo). Concluye: ¿la dosis variable fue mejor que la uniforme en rendimiento y en dinero? Recuerda que en tus exámenes concluyes comparando con el valor crítico: puedes usar el mismo estilo aquí.", duration:45,
+        check:{ q:"La dosis variable rindió más pero el ingreso extra no cubre el costo del servicio. ¿Qué concluyes?", a:"Que en esas condiciones no conviene económicamente, aunque funcione agronómicamente.", why:"La decisión del productor se basa en el beneficio neto, no solo en el rendimiento." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: el ensayo como hilo de la materia", task:"Repaso: (1) por qué hace falta testigo; (2) cómo se asignan las franjas; (3) modelo del DBCA; (4) mezcla: dos lógicas de prescripción. Para enseñar: propón que el proyecto final de los estudiantes sea un ensayo en finca real (aunque sea pequeño): eso integra GNSS, mapas, zonas, prescripción y estadística. Escribe la consigna del proyecto con entregables por semana.", duration:25,
+        check:{ q:"¿Qué partes de la materia integra un proyecto de ensayo en finca?", a:"GNSS, mapas, zonas, prescripción, aplicación y análisis estadístico.", why:"El ensayo recorre el ciclo completo de la AP, desde medir hasta evaluar." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 7 · SEMANAS 13-14: Aplicaciones andinas, datos e IA ====
+  { week:13, phase:"Fase 7 · Aplicaciones andinas", title:"Semana 13 — Potreros lecheros y papa",
+    goals:["Aplicar AP al manejo de pastos", "Aplicar AP al cultivo de papa", "Usar sensores de clima y suelo"],
+    days:[
+      { skill:"analysis", title:"Pastos: biomasa, rotación y carga animal", task:"En ganadería de leche la AP sirve para: estimar biomasa por potrero (NDVI o NDRE calibrado con aforos), decidir el orden de pastoreo y los días de descanso, detectar zonas degradadas o encharcadas, y planificar la fertilización por potrero. Cuidado: en pastos muy densos el NDVI satura; el NDRE o la altura del MDS del dron ayudan. Práctica (40 min): con tu mapa de biomasa de la semana 10, calcula cuántos días de pastoreo ofrece cada potrero para un hato de 30 vacas (supón un consumo diario por animal y un porcentaje de aprovechamiento).", duration:40,
+        check:{ q:"¿Qué dato del dron puede complementar al NDVI en un pasto muy denso?", a:"La altura del pasto obtenida del modelo de superficie (o el NDRE).", why:"Cuando el NDVI satura, la altura o el borde rojo siguen distinguiendo diferencias de biomasa." },
+        resources:[] },
+      { skill:"theory", title:"Papa: fenología, estrés y tizón tardío", task:"En papa, los índices permiten seguir la emergencia y el cierre del cultivo, detectar fallas de siembra y zonas con estrés (agua, nutrientes). El tizón tardío (Phytophthora infestans) es la enfermedad clave en Carchi. Ojo con lo que se promete: los drones ayudan a VER dónde está el daño y a orientar la inspección, pero la detección temprana antes de los síntomas es todavía tema de investigación. Lo más útil hoy: combinar mapas con modelos de riesgo basados en clima (humedad y temperatura) para decidir cuándo inspeccionar y aplicar. Escribe qué le dirías a un productor que pregunta si el dron «detecta el tizón antes que el ojo».", duration:25,
+        check:{ q:"¿El dron multiespectral detecta el tizón antes de que haya síntomas?", a:"No de forma confiable todavía; ayuda a ubicar el daño y a priorizar la inspección.", why:"La detección presintomática es área de investigación; prometerla genera expectativas falsas." },
+        resources:[
+          { label:"[ES] INIAP — Instituto Nacional de Investigaciones Agropecuarias", url:"https://www.iniap.gob.ec/" },
+        ]},
+      { skill:"theory", title:"Sensores en el campo: clima, humedad de suelo e IoT", task:"Las estaciones meteorológicas y los sensores de humedad de suelo conectados (IoT) dan la variabilidad TEMPORAL que la imagen no da: cuándo regar, cuándo hay riesgo de helada o de enfermedad. Claves para elegir: qué se mide y a qué profundidad, cada cuánto, cómo llegan los datos (red celular, LoRa), energía (panel solar) y mantenimiento. Un sensor mal calibrado o sin mantenimiento da datos peores que no tener datos. Haz una tabla con 3 sensores útiles para una finca lechera de altura y qué decisión apoya cada uno.", duration:25,
+        check:{ q:"¿Qué tipo de variabilidad aportan las estaciones y sensores de suelo?", a:"Variabilidad temporal.", why:"Miden continuamente en un punto; complementan a las imágenes, que muestran la variabilidad espacial en una fecha." },
+        resources:[] },
+      { skill:"review", title:"Repaso + cómo enseñarlo: visita a una finca", task:"Repaso: (1) cómo calcular días de pastoreo con un mapa de biomasa; (2) qué se puede y qué no se puede prometer con el tizón; (3) qué decisión apoya un sensor de humedad; (4) mezcla: por qué el NDVI satura. Para enseñar: organiza una visita a una finca lechera o papera de la zona. Antes, los estudiantes preparan 5 preguntas al productor sobre sus decisiones (cuándo pastorea, cuánto fertiliza, cómo detecta plagas). Después, proponen qué herramienta de AP ayudaría a cada decisión y cuánto costaría.", duration:25,
+        check:{ q:"¿Por qué preparar preguntas sobre DECISIONES y no sobre tecnología?", a:"Porque la AP debe responder a decisiones reales del productor.", why:"Partir de la decisión evita recomendar tecnología que el productor no necesita." },
+        resources:[] },
+    ]},
+  { week:14, phase:"Fase 7 · Aplicaciones andinas", title:"Semana 14 — Datos, inteligencia artificial y ética",
+    goals:["Clasificar coberturas con aprendizaje automático", "Evaluar una clasificación", "Discutir propiedad de los datos y brecha digital"],
+    days:[
+      { skill:"code", title:"Clasificación de cultivos con Random Forest (sits)", task:"Práctica (60 min). (a) 20 min: con muestras etiquetadas (puntos de papa, pasto, bosque, otros) extrae las series de NDVI y otras bandas de un cubo Sentinel-2 en sits. (b) 20 min: entrena un modelo Random Forest y clasifica el área. (c) 20 min: evalúa con muestras de validación separadas: matriz de confusión, exactitud global y por clase. Si no tienes muestras, usa los datos de ejemplo del libro de sits.", duration:60,
+        check:{ q:"¿Por qué se valida con muestras distintas de las de entrenamiento?", a:"Para medir el error real del modelo con datos que no vio.", why:"Con las mismas muestras de entrenamiento la exactitud sale inflada y no refleja el desempeño en campo." },
+        resources:[
+          { label:"[EN] Libro de sits — clasificación y validación", url:"https://e-sensing.github.io/sitsbook/" },
+        ]},
+      { skill:"analysis", title:"Leer una matriz de confusión", task:"La exactitud global puede engañar: si el 80 % del área es pasto, un modelo que dice «todo es pasto» acierta 80 %. Por eso se mira cada clase: exactitud del productor (de lo que realmente es papa, cuánto detectó como papa) y exactitud del usuario (de lo que el mapa dice que es papa, cuánto lo es de verdad). Con la matriz de la clase anterior, calcula ambas para la papa y explica qué significa para alguien que quiere estimar la superficie sembrada de papa en la provincia.", duration:25,
+        check:{ q:"El mapa dice «papa» en 100 píxeles y 70 lo son realmente. ¿Qué exactitud es esa?", a:"Exactitud del usuario de 70 %.", why:"Se mide desde lo que el mapa afirma: de lo que el usuario ve como papa, el 70 % es correcto." },
+        resources:[] },
+      { skill:"normative", title:"De quién son los datos: ética y brecha digital", task:"Preguntas que la materia debe discutir: ¿de quién son los datos de rendimiento y de suelo que recogen las plataformas y la maquinaria?; ¿qué pasa si el proveedor cierra o cambia condiciones?; ¿quién gana con los datos agregados de muchas fincas? Además, la brecha digital: conectividad rural, costos, formación. Una AP que solo llega a grandes haciendas aumenta la desigualdad. Lee las orientaciones de la FAO sobre agricultura digital y escribe 3 recomendaciones para un productor que va a contratar un servicio de mapas.", duration:25,
+        check:{ q:"Nombra una pregunta que un productor debería hacer antes de entregar sus datos a una plataforma.", a:"¿Puedo descargar y llevarme mis datos si dejo el servicio? (o: ¿quién más los usa?)", why:"Sin portabilidad y claridad de uso, el productor pierde control sobre información valiosa de su finca." },
+        resources:[
+          { label:"[EN] FAO — Agricultura digital", url:"https://www.fao.org/digital-agriculture/en/" },
+        ]},
+      { skill:"review", title:"Repaso + cómo enseñarlo: el modelo que acierta mintiendo", task:"Repaso: (1) qué es Random Forest en una frase; (2) exactitud del productor y del usuario; (3) una pregunta de ética de datos; (4) mezcla: por qué validar el kriging con validación cruzada. Para enseñar: muestra una matriz de confusión con 90 % de exactitud global donde la clase minoritaria (papa) casi nunca se detecta. Pide que decidan si el mapa sirve para estimar la superficie de papa. Es la mejor forma de que entiendan que «90 %» no basta.", duration:25,
+        check:{ q:"Un mapa tiene 90 % de exactitud global pero detecta mal la papa. ¿Sirve para estimar la superficie de papa?", a:"No.", why:"La exactitud global la domina la clase mayoritaria; para la papa importan sus exactitudes de productor y usuario." },
+        resources:[] },
+    ]},
+
+  // ==== FASE 8 · SEMANAS 15-16: Preparar la materia ====
+  { week:15, phase:"Fase 8 · Preparar la materia", title:"Semana 15 — Diseñar el sílabo y las prácticas",
+    goals:["Organizar la materia en unidades", "Armar un banco de datos para prácticas", "Planificar la evaluación"],
+    days:[
+      { skill:"education", title:"Del curso al sílabo: unidades y resultados de aprendizaje", task:"Usa el ciclo de la AP como columna vertebral del sílabo: Unidad 1 Fundamentos y GNSS; Unidad 2 Muestreo, mapas y zonas; Unidad 3 Teledetección (satélite y dron); Unidad 4 Prescripción, aplicación y evaluación con ensayos en finca. Para cada unidad, escribe un resultado de aprendizaje con un verbo observable (ej. «delimita zonas de manejo a partir de...», «diseña un ensayo en franjas...») y la práctica que lo demuestra. Ajusta a las horas y al formato de sílabo de tu universidad.", duration:45,
+        check:{ q:"¿Por qué usar verbos observables en los resultados de aprendizaje?", a:"Porque así se pueden evaluar.", why:"«Comprender» no se puede observar; «delimita zonas» sí se puede comprobar con un producto." },
+        resources:[] },
+      { skill:"software", title:"Banco de datos para prácticas", task:"Prepara una carpeta con datos que funcionen sin internet en el laboratorio: (1) un lote con límites (shapefile o GeoPackage); (2) puntos de muestreo de suelo (CSV con X, Y y 3-4 propiedades); (3) un recorte de Sentinel-2 de varias fechas; (4) un ortomosaico de dron (tuyo o de ejemplo); (5) datos de rendimiento o aforos simulados. Si simulas, deja el script de simulación para poder generar versiones distintas por grupo (A y B). Usa el formato de CSV que ya usas en Topografía para no confundir a los estudiantes.", duration:60,
+        check:{ q:"¿Por qué guardar el script que simula los datos?", a:"Para generar versiones distintas por grupo o paralelo cuando haga falta.", why:"Con el script se crean datos nuevos en segundos y se evita que copien resultados entre grupos." },
+        resources:[] },
+      { skill:"education", title:"Evaluación: prácticas, proyecto y preguntas", task:"Propuesta: prácticas cortas con producto (mapa, tabla, script) al final de cada unidad; un proyecto integrador (ensayo en finca o diagnóstico de una finca real con prescripción); y una prueba de conceptos con preguntas que lleven sus propios datos (una imagen de un variograma, una matriz de confusión, valores de bandas para calcular NDVI). Escribe 10 preguntas de prueba basadas en los autoexámenes de este curso, cada una con su respuesta y su explicación.", duration:45,
+        check:{ q:"¿Qué debe incluir una buena pregunta de prueba sobre NDVI?", a:"Los valores de las bandas necesarios para calcularlo.", why:"Una pregunta autocontenida evalúa el razonamiento y no la memoria de datos que no se muestran." },
+        resources:[] },
+      { skill:"review", title:"Repaso general mezclado (semanas 1-14)", task:"Responde sin mirar y luego corrige con tus notas: (1) definición de AP según la ISPA; (2) precisión de RTK; (3) tres partes del variograma; (4) por qué normalizar antes de k-means; (5) fórmula del NDRE; (6) qué ve Sentinel-1 que no ve Sentinel-2; (7) cuándo usar panel de calibración; (8) qué es ISOBUS; (9) por qué un ensayo en franjas es un DBCA; (10) exactitud del usuario. Marca las que fallaste y repasa esas lecciones.", duration:30,
+        check:{ q:"¿Qué haces con las preguntas que fallaste en el repaso?", a:"Volver a esas lecciones y repasarlas otro día.", why:"Recordar con esfuerzo y repasar espaciado es lo que más mejora la retención." },
+        resources:[] },
+    ]},
+  { week:16, phase:"Fase 8 · Preparar la materia", title:"Semana 16 — Proyecto integrador y clase modelo",
+    goals:["Completar un caso de punta a punta", "Preparar una clase modelo", "Definir cómo seguir actualizándote"],
+    days:[
+      { skill:"fieldwork", title:"Proyecto integrador (parte 1): diagnóstico de la finca", task:"Elige un lote o potrero real (por ejemplo de la finca Hueca o de las fincas lecheras con vuelos de Mavic 3M). Práctica (60 min, 3 bloques): (a) 20 min: reúne datos (límite, MDS y pendiente, NDVI de dron o satélite en varias fechas, suelo si hay); (b) 20 min: haz el mapa de zonas y valídalo con ANOVA; (c) 20 min: escribe el diagnóstico en una página: qué varía, por qué y qué factor limita en cada zona.", duration:60,
+        check:{ q:"¿Qué debe explicar el diagnóstico además de dónde varía el lote?", a:"Por qué varía y qué factor limita en cada zona.", why:"Sin la causa no se puede decidir qué manejo cambiar." },
+        resources:[] },
+      { skill:"fieldwork", title:"Proyecto integrador (parte 2): prescripción y ensayo", task:"Práctica (60 min): (a) 20 min: prescripción por zona con su justificación; (b) 20 min: diseño de un ensayo en franjas para evaluarla (bloques, tratamientos, mediciones); (c) 20 min: estimación de costos y beneficio esperado. Este proyecto será el ejemplo resuelto que muestres a los estudiantes antes de pedirles el suyo.", duration:60,
+        check:{ q:"¿Por qué conviene mostrar a los estudiantes un proyecto resuelto antes de pedirles el suyo?", a:"Porque un ejemplo completo aclara el nivel y el formato esperados.", why:"Los ejemplos resueltos reducen la confusión al inicio y mejoran la calidad de los trabajos." },
+        resources:[] },
+      { skill:"education", title:"Clase modelo: preparar y ensayar", task:"Prepara la primera clase completa (90-120 min): apertura con la imagen NDVI y la pregunta (semana 1), mini-teoría del ciclo, actividad del cálculo de NDVI a mano, demostración en el Copernicus Browser y cierre con el inventario de nubes como tarea. Ensáyala en voz alta y cronometra cada bloque. Anota qué preguntas difíciles podrían hacer los estudiantes y tu respuesta (ej. «¿el dron reemplaza al agrónomo?»).", duration:60,
+        check:{ q:"¿Qué ganas al cronometrar cada bloque de la clase ensayada?", a:"Saber si la clase cabe en el tiempo y qué recortar.", why:"Las clases nuevas casi siempre tardan más de lo previsto; ensayar evita quedarse sin tiempo para el cierre." },
+        resources:[] },
+      { skill:"review", title:"Cierre: cómo seguir actualizado", task:"La AP cambia rápido (nuevos satélites, drones, modelos de IA). Arma tu rutina: (1) revista Precision Agriculture (Springer) y conferencias de la ISPA; (2) materiales en español de INTA, Embrapa e IICA; (3) repositorios de universidades ecuatorianas para casos locales; (4) actualizaciones de sits, QGIS y OpenDroneMap. Escribe tu plan de 1 hora al mes y la lista de 5 fuentes que revisarás. Vuelve a la definición de la semana 1: ¿la cambiarías después de todo el curso?", duration:30,
+        check:{ q:"¿Cuál es la idea central de la AP que debe quedar al final del curso?", a:"Manejar la variabilidad para decidir mejor, y comprobar con datos si funcionó.", why:"La tecnología cambia; la lógica de medir, decidir según la variabilidad y evaluar se mantiene." },
+        resources:[
+          { label:"[EN] Revista Precision Agriculture (Springer)", url:"https://link.springer.com/journal/11119" },
+          { label:"[EN] ISPA — Sociedad Internacional de Agricultura de Precisión", url:"https://ispag.org/" },
+        ]},
+    ]},
+];
+
 const COURSES = {
   english: {
     id: 'english',
@@ -7222,6 +7584,18 @@ const COURSES = {
     examLabel: 'Kit personal de herramientas + plan de mantenimiento',
     iconSvg: '<path d="M12 21C12 21 4 13.5 4 8.5C4 5.5 6.5 3 9.5 3C11 3 12 4 12 4C12 4 13 3 14.5 3C17.5 3 20 5.5 20 8.5C20 13.5 12 21 12 21Z"/>',
     weeks: SSX
+  },
+  precisionAg: {
+    id: 'precisionAg',
+    name: 'Agricultura de Precisión (para enseñar)',
+    short: 'AP',
+    color: 'var(--accent-3)',
+    description: '16 semanas · 4 días/sem · PARA DICTAR LA MATERIA · GNSS, muestreo, mapas, zonas de manejo, satélite, dron, prescripción y ensayos en finca · QGIS + R',
+    intro: 'Curso para preparar y dictar Agricultura de Precisión con el contexto de la Sierra norte del Ecuador (papa, potreros lecheros, minifundio en ladera, nubosidad). Sigue el ciclo de la AP: medir → analizar → decidir → actuar → evaluar. 8 fases: (1) Fundamentos, economía y el caso andino; (2) GNSS, muestreo de suelo, sensores proximales y mapas de rendimiento; (3) Interpolación, kriging y zonas de manejo; (4) Teledetección satelital: índices, Sentinel-2, nubes y radar Sentinel-1; (5) Drones: vuelo, calibración radiométrica y procesamiento; (6) Prescripción, dosis variable y ensayos en finca (DBCA en franjas); (7) Aplicaciones andinas (pastos y papa), IA y ética de datos; (8) Sílabo, banco de datos, evaluación, proyecto integrador y clase modelo. Cada lección termina con una pregunta de autoexamen y el día 4 de cada semana es repaso mezclado + cómo enseñarlo. Herramientas: QGIS, QField, R (terra, gstat, sits), Copernicus Browser, Earth Engine y OpenDroneMap.',
+    daysPerWeek: 4,
+    examLabel: 'Proyecto integrador: diagnóstico + prescripción + ensayo, y clase modelo',
+    iconSvg: '<path d="M12 22V12"/><path d="M12 12C12 7 8 4 3 4c0 5 4 8 9 8z"/><path d="M12 14c0-4 3-7 8-7 0 4-3 7-8 7z"/><path d="M4 22h16"/>',
+    weeks: AGP
   },
 };
 // === FIN REGISTRO DE CURSOS ===
@@ -8454,6 +8828,7 @@ function renderLessonRow(courseId, week, dayIdx, day, weekObj) {
         <div class="lesson-task">${day.task}</div>
         ${audioHtml}
         ${resHtml ? `<div class="lesson-resources">${resHtml}</div>` : ''}
+        ${day.check ? `<details class="lesson-quiz"><summary>🧠 Autoexamen: ${day.check.q}</summary><div class="lesson-quiz-a"><strong>Respuesta:</strong> ${day.check.a}${day.check.why ? `<br><span>${day.check.why}</span>` : ''}</div></details>` : ''}
         <button class="note-toggle" data-action="note-toggle">📝 ${noteVisible ? 'Ver/editar nota' : 'Agregar nota'}</button>
         <textarea class="note-area ${noteVisible?'visible':''}" data-id="${id}" placeholder="Tus apuntes, dudas, errores...">${note}</textarea>
       </div>
