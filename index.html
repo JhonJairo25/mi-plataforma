@@ -998,6 +998,10 @@ main { min-width:0; }
   #view-englab .tab-btn.active::after { display:none; }
   #view-englab .card { padding:18px 16px; }
 }
+#view-englab .lab-ver { font-size:22px; }
+#view-englab .lab-mas { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+#view-englab .lab-mas summary { cursor:pointer; min-height:32px; }
+.lab-fr .frt { font-size:16px; }
 </style>
 </head>
 <body>
@@ -10857,7 +10861,7 @@ function whisper() {
     const o=await p(pcm,{return_timestamps:true,chunk_length_s:30,stride_length_s:5});self.postMessage({id,text:o.text,chunks:o.chunks});
   }catch(err){self.postMessage({id,err:String(err&&err.message||err)})}}`;
   worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
-  worker.onmessage = (e) => { const w = wait[e.data.id]; if (!w) return; if (e.data.prog) w.st('Descargando el transcriptor (solo la primera vez): ' + Math.round(e.data.v * 100) + ' %'); else if (e.data.run) w.st('Transcribiendo… puede tardar cerca de la mitad de lo que dura el audio, o más en el celular.'); else { delete wait[e.data.id]; e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data); } };
+  worker.onmessage = (e) => { const w = wait[e.data.id]; if (!w) return; if (e.data.prog) w.st('Descargando el transcriptor (solo la primera vez): ' + Math.round(e.data.v * 100) + ' %'); else if (e.data.run) w.st('Transcribiendo lo que dijiste…'); else { delete wait[e.data.id]; e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data); } };
   worker.onerror = (e) => { Object.keys(wait).forEach(k => { wait[k].no(new Error(e.message || 'El transcriptor no pudo iniciar')); delete wait[k]; }); worker = null; };
   return worker;
 }
@@ -10866,7 +10870,32 @@ async function pcm16(blob) {
   try { const a = await ac.decodeAudioData(buf); const n = Math.max(1, Math.ceil(a.duration * 16000)); const o = new OfflineAudioContext(1, n, 16000); const s = o.createBufferSource(); s.buffer = a; s.connect(o.destination); s.start(); return (await o.startRendering()).getChannelData(0); }
   finally { ac.close(); }
 }
-function transcribe(pcm, st) { return new Promise((ok, no) => { const id = ++wid; wait[id] = { ok, no, st }; whisper().postMessage({ id, pcm, model: (localStorage.getItem('labModel') === 'tiny') ? 'onnx-community/whisper-tiny.en' : 'onnx-community/whisper-base.en' }); }); }
+function transcribe(pcm, st) { return new Promise((ok, no) => { const id = ++wid; wait[id] = { ok, no, st }; whisper().postMessage({ id, pcm, model: modelo() === 'tiny' ? 'onnx-community/whisper-tiny.en' : 'onnx-community/whisper-base.en' }); }); }
+const modelo = () => (localStorage.getItem('labModel') || localStorage.getItem('labModelAuto')) === 'tiny' ? 'tiny' : 'base';
+async function a16k(x, sr) { if (sr === 16000) return x; const n = Math.max(1, Math.ceil(x.length * 16000 / sr)), o = new OfflineAudioContext(1, n, 16000), b = o.createBuffer(1, x.length, sr); b.copyToChannel(x, 0); const s = o.createBufferSource(); s.buffer = b; s.connect(o.destination); s.start(); return (await o.startRendering()).getChannelData(0); }
+const une = (l) => { const o = new Float32Array(l.reduce((a, x) => a + x.length, 0)); let k = 0; l.forEach(x => { o.set(x, k); k += x.length; }); return o; };
+// Abre el micrófono y entrega el sonido. Corta en los silencios para transcribir mientras hablas.
+async function micro(porTramo) {
+  const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); if (ac.state === 'suspended') ac.resume().catch(() => { });
+  const src = ac.createMediaStreamSource(st), pr = ac.createScriptProcessor(4096, 1, 1), g = ac.createGain(); g.gain.value = 0; src.connect(pr); pr.connect(g); g.connect(ac.destination);
+  const M = { st, sr: ac.sampleRate, todo: [], nivel: 0, piso: .01, voz: false, quieto: 0 }; let tramo = [], len = 0;
+  const suelta = () => { if (len > M.sr * .4 && porTramo) porTramo(une(tramo), M.sr); tramo = []; len = 0; };
+  pr.onaudioprocess = (e) => {
+    const x = new Float32Array(e.inputBuffer.getChannelData(0)); let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; const v = Math.sqrt(s / x.length), dt = x.length / M.sr;
+    M.nivel = v; M.piso = Math.min(M.piso * 1.01, Math.max(v, .0008)); if (v > Math.max(.008, M.piso * 3.5)) { M.voz = true; M.quieto = 0; } else M.quieto += dt;
+    M.todo.push(x); tramo.push(x); len += x.length; if (porTramo && ((len > M.sr * 20 && M.quieto > .3) || len > M.sr * 28)) suelta();
+  };
+  M.cierra = () => { pr.onaudioprocess = null; suelta(); st.getTracks().forEach(t => t.stop()); try { src.disconnect(); pr.disconnect(); } catch (e) { } ac.close().catch(() => { }); };
+  return M;
+}
+function wav(pcm) { const n = pcm.length, b = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 32767, true); return new Blob([b], { type: 'audio/wav' }); }
+// Si el celular va más lento que tu voz, la próxima vez usa solo el modelo ligero.
+async function oye(pcm, st) {
+  const t = performance.now(), listo = oye.listo, r = await transcribe(pcm, st || (() => { })); oye.listo = true; localStorage.setItem('labLoaded', '1');
+  if (listo && esMovil && !localStorage.getItem('labModel') && pcm.length > 240000 && performance.now() - t > pcm.length / 16 * 1.3) localStorage.setItem('labModelAuto', 'tiny');
+  return String(r.text || '').replace(/\[[^\]]*\]|\([^)]*\)|♪/g, ' ').replace(/\s+/g, ' ').trim();
+}
 function pausas(pcm) {
   const w = 800, e = []; for (let i = 0; i + w <= pcm.length; i += w) { let s = 0; for (let k = i; k < i + w; k++) s += pcm[k] * pcm[k]; e.push(Math.sqrt(s / w)); }
   if (!e.length) return { voz: false, largas: 0, hablado: 0 };
@@ -10885,26 +10914,73 @@ function medir(t, dur, pa) {
   return { palabras: w.length, ppm: dur ? Math.round(w.length / dur * 60) : 0, pausas: pa ? pa.largas : 0, muletillas: mul, repeticiones: rep, conectores: CONECT.filter(x => low.includes(' ' + x + ' ')), basicas: Object.keys(BASICAS).filter(k => (c[k] || 0) >= 3).map(k => k + ' ×' + c[k]) };
 }
 
+// ---------- Errores típicos de hispanohablantes (reglas propias) ----------
+const BASE = { went: 'go', saw: 'see', had: 'have', came: 'come', did: 'do', made: 'make', took: 'take', got: 'get', knew: 'know', said: 'say', thought: 'think', found: 'find', told: 'tell', gave: 'give' };
+const ing = (v) => /[^e]e$/.test(v) ? v.slice(0, -1) + 'ing' : /^(run|swim|get|sit|stop|plan|put|cut|win|begin)$/.test(v) ? v + v.slice(-1) + 'ing' : v + 'ing';
+const PLU = { is: 'are', was: 'were', has: 'have', says: 'say', thinks: 'think', needs: 'need', wants: 'want', likes: 'like' };
+const PP = { live: 'lived', lives: 'lived', work: 'worked', works: 'worked', study: 'studied', studies: 'studied', teach: 'taught', teaches: 'taught', know: 'known', knows: 'known', am: 'been', are: 'been', is: 'been' };
+const REGLAS = [
+  [/\b(I|we|they|you|he|she) (live|lives|work|works|study|studies|teach|teaches|know|knows|am|are|is) ((?:[a-z]+ ){0,4}?)since (\d+|two|three|four|five|six|seven|eight|nine|ten|twenty|many|several) (years|months|weeks|days|hours)\b(?! ago)/gi, (m) => m[1] + (/^(he|she)$/i.test(m[1]) ? ' has ' : ' have ') + PP[m[2].toLowerCase()] + ' ' + m[3] + 'for ' + m[4] + ' ' + m[5], 'Algo que empezó antes y sigue: present perfect + «for» con la duración.'],
+  [/\b(explain(?:ed|s)?) (me|you|him|her|us|them) ((?:the|this|that|these|those|my|his|their|a|an|some) [a-z]+)(?=[.,!?]|$)/gi, (m) => m[1] + ' ' + m[3] + ' to ' + m[2], 'Se dice «explain something TO someone».'],
+  [/\b(?:many|several|a few) (information|advice|homework|furniture|equipment|knowledge|software|feedback|luggage)s\b/gi, (m) => 'a lot of ' + m[1], 'Es incontable: ni «s» ni «many».'],
+  [/\b(I am|I'm|we are|we're|they are|they're|you are|you're) (agree|disagree)\b/gi, (m) => m[1].split(/ |'/)[0] + ' ' + m[2], '«Agree» ya es verbo: no lleva «am/are».'],
+  [/\b(he is|he's|she is|she's) (agree|disagree)\b/gi, (m) => m[1].split(/ |'/)[0] + ' ' + m[2] + 's', '«Agree» ya es verbo: no lleva «is».'],
+  [/\bpeople (is|was|has|says|thinks|needs|wants|likes)\b/gi, (m) => 'people ' + PLU[m[1].toLowerCase()], '«People» es plural.', (t, o) => !/\b(of|which|that) $/i.test(t.slice(0, o))],
+  [/\b(explain(?:ed|s|ing)?) (me|you|him|her|us|them)\b/gi, (m) => m[1] + ' to ' + m[2], 'Se dice «explain something TO someone».'],
+  [/\b(depend(?:s|ed|ing)?) of\b/gi, (m) => m[1] + ' on', '«Depend» va con «on».'],
+  [/\b(I|you|he|she|we|they) (have|has|had) (\d+|[a-z]+(?:-[a-z]+)?) years old\b/gi, (m) => m[1] + ' ' + (m[2] === 'had' ? (/^(I|he|she)$/i.test(m[1]) ? 'was' : 'were') : /^I$/i.test(m[1]) ? 'am' : /^(he|she)$/i.test(m[1]) ? 'is' : 'are') + ' ' + m[3] + ' years old', 'La edad se dice con «be», no con «have».'],
+  [/\b(students|teachers|farmers|children|things|places|problems|parents|friends|animals|cities|countries|companies|men|women|results|maps|courses|classes) (is|was|has)\b/gi, (m) => m[1] + ' ' + PLU[m[2].toLowerCase()], 'El sujeto es plural.', (t, o) => !/\b(of|which|that|one|each|every|and|with|for|about|to|in|between)\b[^.!?,]*$/i.test(t.slice(Math.max(0, o - 28), o))],
+  [/\b(yesterday|last (?:week|month|year|night)),? (I|we|he|she|they|you) (go|see|have|come|do|make|take|get|know|think|find|tell|give|meet|work|learn|talk|visit|start|finish)\b/gi, (m) => m[0].slice(0, -m[3].length) + ({ go: 'went', see: 'saw', have: 'had', come: 'came', do: 'did', make: 'made', take: 'took', get: 'got', know: 'knew', think: 'thought', find: 'found', tell: 'told', give: 'gave', meet: 'met' }[m[3].toLowerCase()] || m[3] + 'ed'), 'Con «yesterday» o «last…» va el pasado.'],
+  [/\bin the other hand\b/gi, () => 'on the other hand', 'La expresión es «ON the other hand».'],
+  [/\bas a conclusion\b/gi, () => 'in conclusion', 'Se dice «in conclusion».'],
+  [/\b(information|advice|homework|furniture|equipment|knowledge|software|feedback|luggage)s\b/gi, (m) => m[1], 'Es incontable: no lleva «s».'],
+  [/\b(can|could|must|should|would) to ([a-z]+)\b/gi, (m) => m[1] + ' ' + m[2], 'Los modales van sin «to».'],
+  [/\b(did(?:n't| not)) (went|saw|had|came|did|made|took|got|knew|said|thought|found|told|gave)\b/gi, (m) => m[1] + ' ' + BASE[m[2].toLowerCase()], 'Después de «did» va el verbo en forma base.'],
+  [/\bmore (better|worse|easier|bigger|cheaper|faster|older|younger|harder|higher|lower|stronger)\b/gi, (m) => m[1], 'Ese comparativo no lleva «more».'],
+  [/\b(enjoy|avoid|finish)(s|ed|es)? to ([a-z]+)\b/gi, (m) => m[1] + (m[2] || '') + ' ' + ing(m[3]), 'Ese verbo va seguido de «-ing».'],
+  [/\bfor to ([a-z]+)\b/gi, (m) => 'to ' + m[1], 'Para expresar finalidad basta «to».'],
+  [/\bsince (\d+|two|three|four|five|six|seven|eight|nine|ten|twenty|many|several) (years|months|weeks|days|hours)\b(?! ago)/gi, (m) => 'for ' + m[1] + ' ' + m[2], '«For» con la duración; «since» con el momento de inicio.'],
+  [/\b(want(?:s|ed)?) that (I|you|he|she|we|they|people)\b/gi, (m) => m[1] + ' ' + ({ i: 'me', he: 'him', she: 'her', we: 'us', they: 'them' }[m[2].toLowerCase()] || m[2]) + ' to', 'Se dice «want someone TO do something».'],
+  [/\b(make|made|making|makes) (a question|questions)\b/gi, (m) => ({ make: 'ask', made: 'asked', making: 'asking', makes: 'asks' })[m[1].toLowerCase()] + ' ' + m[2], 'Las preguntas se hacen con «ask».'],
+  [/\bis depends?\b/gi, () => 'depends', '«Depend» ya es verbo: no lleva «is».'],
+  [/\bthe most of ((?!us\b|this\b|his\b|its\b)[a-z]+s)\b/gi, (m) => 'most ' + m[1], 'En general se dice «most + plural», sin «the» ni «of».', (t, o) => !/\b(make|makes|made|making|get|getting) $/i.test(t.slice(0, o))],
+  [/\bthe most of\b/gi, () => 'most of', '«Most of» va sin «the».', (t, o) => !/\b(make|makes|made|making|get|getting) $/i.test(t.slice(0, o))],
+  [/\bothers (things|people|countries|students|problems|places|cities|companies|options)\b/gi, (m) => 'other ' + m[1], 'Los adjetivos no tienen plural en inglés.'],
+  [/\b(it is|it's) ((?:very |really |so )?)(important|necessary|difficult|easy|possible|better) (learn|have|know|make|do|go|understand|practise|speak|take|find|get|read|write)\b/gi, (m) => m[1] + ' ' + m[2] + m[3] + ' to ' + m[4], 'Falta «to» antes del verbo.'],
+  [/(^|[.!?] +|\bbecause |\bthink )is ((?:very |really )?(?:important|necessary|difficult|easy|possible))\b/gi, (m) => m[1] + (/^$|[.!?]/.test(m[1]) ? 'It is ' : 'it is ') + m[2], 'Falta el sujeto «it».', (t, o, m) => !/^[^.!]*\?/.test(t.slice(o + m[0].length))]
+];
+const mayus = (x, y) => /^[A-Z]/.test(y) ? x[0].toUpperCase() + x.slice(1) : x;
+function propias(t) {
+  const o = []; REGLAS.forEach(([re, f, msg, si]) => { re.lastIndex = 0; let m; while ((m = re.exec(t))) { if (!si || si(t, m.index, m)) o.push({ o: m.index, l: m[0].length, msg, rep: [mayus(f(m), m[0])], cat: 'ES' }); if (!m[0]) re.lastIndex++; } });
+  o.sort((a, b) => a.o - b.o || b.l - a.l); return o.filter((x, i) => !o.slice(0, i).some(y => x.o < y.o + y.l && y.o < x.o + x.l));
+}
+
 // ---------- Corrector (LanguageTool, API pública) ----------
 async function gramatica(text, oral) {
-  const r = await fetch('https://api.languagetool.org/v2/check', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ text, language: 'en-GB', motherTongue: 'es', level: 'picky' }) });
+  const mias = propias(text); let lt = [], parcial = null;
+  try { lt = await langTool(text, oral); } catch (e) { if (!oral && !mias.length) throw e; parcial = e.message; }
+  const o = mias.concat(lt.filter(x => !mias.some(y => x.o < y.o + y.l && y.o < x.o + x.l))).sort((a, b) => a.o - b.o); o.parcial = parcial; return o;
+}
+async function langTool(text, oral) {
+  const r = await fetch('https://api.languagetool.org/v2/check', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ text, language: 'en-GB', motherTongue: 'es', level: oral ? 'default' : 'picky' }) });
   if (r.status === 429) throw new Error('Demasiadas consultas seguidas. Espera un minuto.');
   if (!r.ok) throw new Error('El corrector respondió ' + r.status);
   const m = (await r.json()).matches || [];
-  return m.filter(x => !oral || !/PUNCTUATION|TYPOGRAPHY|CASING|STYLE/.test(x.rule.category.id + (x.rule.issueType === 'whitespace' ? 'TYPOGRAPHY' : '')))
+  return m.filter(x => !oral || !/PUNCTUATION|TYPOGRAPHY|CASING|STYLE|TYPOS|REDUNDANCY|COMPOUNDING/.test(x.rule.category.id + (x.rule.issueType === 'whitespace' ? 'TYPOGRAPHY' : '')))
     .map(x => ({ o: x.offset, l: x.length, msg: x.message, rep: x.replacements.slice(0, 3).map(y => y.value), cat: x.rule.category.id }));
 }
 function frase(t, o, l) { let a = Math.max(t.lastIndexOf('.', o - 1), t.lastIndexOf('?', o - 1), t.lastIndexOf('!', o - 1), t.lastIndexOf('\n', o - 1)) + 1; let z = t.slice(o + l).search(/[.?!\n]/); z = z < 0 ? t.length : o + l + z + 1; if (o - a > 90) a = o - 90; if (z - o - l > 90) z = o + l + 90; return [a, z]; }
 function issuesHtml(t, iss) {
   if (!iss.length) return '<div class="lab-warn">El corrector no encontró errores. Eso <strong>no</strong> garantiza que el texto esté bien: no evalúa si respondes la tarea, el orden de las ideas ni el nivel del vocabulario. Pide la corrección completa a Claude.</div>';
-  return '<h4>' + iss.length + (iss.length === 1 ? ' posible error' : ' posibles errores') + '</h4>' + iss.map((x, k) => { const [a, z] = frase(t, x.o, x.l); return '<div class="lab-issue">' + E(t.slice(a, x.o)) + '<mark>' + E(t.substr(x.o, x.l)) + '</mark>' + E(t.slice(x.o + x.l, z)) + (x.rep.length ? '<div>→ <span class="fix">' + x.rep.map(E).join(' / ') + '</span></div>' : '') + '<div class="muted">' + E(x.msg) + '</div>' + (x.rep.length ? '<div class="lab-row" style="margin-top:6px"><button class="btn ghost" data-a="card" data-k="' + k + '">Guardar en mis errores</button></div>' : '') + '</div>'; }).join('');
+  return '<h4>' + iss.length + (iss.length === 1 ? ' posible error' : ' posibles errores') + '</h4>' + iss.map((x, k) => { const [a, z] = frase(t, x.o, x.l); return '<div class="lab-issue">' + E(t.slice(a, x.o)) + '<mark>' + E(t.substr(x.o, x.l)) + '</mark>' + E(t.slice(x.o + x.l, z)) + (x.rep.length ? '<div>→ <span class="fix">' + x.rep.map(E).join(' / ') + '</span></div>' : '') + '<div class="muted">' + E(x.msg) + '</div>' + '' + '</div>'; }).join('');
 }
 // La versión «correcta» lleva TODAS las correcciones de la frase, no solo la elegida.
-function cardDeIssue(t, x, todas) {
+function corrige(t, x, todas) {
   const [a, z] = frase(t, x.o, x.l); let bien = t.slice(a, z), lim = Infinity;
   [x].concat(todas.filter(y => y !== x && y.rep.length && y.o >= a && y.o + y.l <= z && (y.o + y.l <= x.o || y.o >= x.o + x.l))).sort((p, q) => q.o - p.o).forEach(y => { if (y.o + y.l > lim) return; bien = bien.slice(0, y.o - a) + y.rep[0] + bien.slice(y.o - a + y.l); lim = y.o; });
-  return addCard(t.slice(a, z), bien, x.msg);
+  return { mal: t.slice(a, z).trim(), bien: bien.trim() };
 }
+function cardDeIssue(t, x, todas) { const c = corrige(t, x, todas); return addCard(c.mal, c.bien, x.msg); }
 
 // ---------- Instrucciones para Claude ----------
 function paraClaude(i) {
@@ -10924,7 +11000,7 @@ const TABS = [['hoy', 'Rutina'], ['hablar', 'Hablar'], ['escribir', 'Escribir'],
 function pinta() {
   if (rec) return;
   const pend = LS().cards.filter(c => c.due <= iso()).length;
-  root.innerHTML = '<div class="page-title serif">Laboratorio de inglés</div><div class="page-sub">Graba, escribe, corrige y repite. Todo desde aquí.</div><div class="lab-tabs" role="tablist">' + TABS.map(t => '<button class="tab-btn ' + (t[0] === tab ? 'active' : '') + '" role="tab" aria-selected="' + (t[0] === tab) + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'errores' && pend ? ' (' + pend + ')' : '') + '</button>').join('') + '</div><div id="labBody"></div>';
+  root.innerHTML = '<div class="page-title serif">Laboratorio de inglés</div><div class="page-sub">Hablas o escribes, la plataforma te corrige y vuelves a intentar.</div><div class="lab-tabs" role="tablist">' + TABS.map(t => '<button class="tab-btn ' + (t[0] === tab ? 'active' : '') + '" role="tab" aria-selected="' + (t[0] === tab) + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === 'errores' && pend ? ' (' + pend + ')' : '') + '</button>').join('') + '</div><div id="labBody"></div>';
   ({ hoy: vHoy, hablar: vHablar, escribir: vEscribir, escuchar: vEscuchar, gramatica: vGramatica, errores: vErrores, historial: vHistorial })[tab]($('#labBody'));
 }
 function ir(t) { if (rec) { toast('Detén la grabación primero.'); return; } speechSynthesis && speechSynthesis.cancel(); tab = t; pinta(); window.scrollTo({ top: 0 }); }
@@ -10964,71 +11040,142 @@ function vHablar(b) {
   const q = promptHablar();
   b.innerHTML = '<div class="card"><label class="muted" for="labModo">¿Qué practicas?</label><div class="lab-row" style="margin-top:4px"><select class="input" id="labModo">' + [['daily', 'Tema del día (3 min)'], ['part2', 'Parte 2: turno largo (1 min)'], ['part3', 'Partes 3 y 4: decidir y opinar (3 min)'], ['read', 'Pronunciación: leer en voz alta'], ['free', 'Libre']].map(o => '<option value="' + o[0] + '"' + (o[0] === S.modo ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' + (q.n > 1 ? '<button class="btn ghost" data-a="otro">Otro tema</button>' : '') + (S.modo === 'read' ? '<button class="btn ghost" data-a="modelo">Escuchar modelo</button>' : '') + '</div>' +
     '<h3 style="margin-top:14px">' + E(q.t) + '</h3><div class="lab-prompt" lang="en">' + E(q.p) + '</div>' + (S.modo === 'part2' ? '<p class="muted" style="margin-top:8px">En el examen verás fotos. Aquí imagina las escenas.</p>' : '') +
-    '<div class="lab-rec"><button class="lab-recbtn" id="labRec" aria-label="Grabar"><i></i></button><div><div class="lab-time" id="labTime">0:00</div><div class="muted" id="labRecTxt">Toca para grabar · meta ' + fmt(q.s) + '</div><div class="lab-level"><span id="labLvl"></span></div></div></div></div><div id="labRes"></div>';
-  if (cur && cur.type === 'speaking') resHablar(cur);
+    '<div class="lab-rec"><button class="lab-recbtn" id="labRec" aria-label="Grabar"><i></i></button><div><div class="lab-time" id="labTime">0:00</div><div class="muted" id="labRecTxt">Toca y habla · meta ' + fmt(q.s) + '</div><div class="lab-level"><span id="labLvl"></span></div></div></div></div><div id="labRes"></div>';
+  if (cur && cur.type === 'speaking') { resHablar(cur); if (!cur.issues && !revisando.has(cur.id)) hacerTranscripcion(cur); }
 }
 async function grabar() {
   if (rec) { rec.stop(); return; }
   if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Este navegador no permite grabar. Usa Chrome, Edge o Safari actualizados.'); return; }
-  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { toast(e.name === 'NotAllowedError' ? 'Falta el permiso del micrófono. Actívalo en el candado de la barra de direcciones.' : 'No se pudo usar el micrófono: ' + e.message); return; }
-  speechSynthesis && speechSynthesis.cancel();
-  const q = promptHablar(), mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m)) || '';
-  let mr; try { mr = new MediaRecorder(st, Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {})); } catch (e) { mr = new MediaRecorder(st); }
-  const parts = [], t0 = Date.now(); let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
-  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(st).connect(an); const buf = new Uint8Array(512);
-  const tick = setInterval(() => { const s = (Date.now() - t0) / 1000; $('#labTime').textContent = fmt(s); an.getByteTimeDomainData(buf); let m = 0; buf.forEach(v => m = Math.max(m, Math.abs(v - 128))); $('#labLvl').style.width = Math.min(100, m * 1.6) + '%'; if (s >= q.s) $('#labRecTxt').textContent = '✅ Meta cumplida. Toca para detener.'; if (s >= MAX_REC) rec.stop(); }, 120);
+  hablaTxt.n++; window.speechSynthesis && speechSynthesis.cancel();
+  const q = promptHablar(), textos = []; let cola = Promise.resolve(), fallo = null, M;
+  const porTramo = (x, sr) => { const k = textos.length; textos.push(''); cola = cola.then(async () => { if (fallo) return; const p = await a16k(x, sr); if (pausas(p).voz) textos[k] = await oye(p, estado); }).catch(e => { fallo = e; }); };
+  rec = { stop: () => { } };
+  try { M = await micro(porTramo); }
+  catch (e) { rec = null; toast(e.name === 'NotAllowedError' ? 'Falta el permiso del micrófono. Actívalo en el candado de la barra de direcciones.' : 'No se pudo usar el micrófono: ' + e.message); return; }
+  const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m)) || '', t0 = Date.now();
+  let mr; try { mr = new MediaRecorder(M.st, Object.assign({ audioBitsPerSecond: 32000 }, mime ? { mimeType: mime } : {})); } catch (e) { mr = new MediaRecorder(M.st); }
+  const parts = []; let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
+  const tick = setInterval(() => { const s = (Date.now() - t0) / 1000; $('#labTime').textContent = fmt(s); $('#labLvl').style.width = Math.min(100, M.nivel * 500) + '%'; if (s >= q.s) $('#labRecTxt').textContent = '✅ Meta cumplida. Toca para terminar.'; if (s >= MAX_REC) rec.stop(); }, 150);
   mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
   const fin = new Promise(ok => mr.onstop = ok);
   rec = { stop: () => { if (mr.state !== 'inactive') mr.stop(); } };
-  mr.start(1000); cur = null; $('#labRes').innerHTML = ''; $('#labRec').classList.add('on'); $('#labRec').setAttribute('aria-label', 'Detener'); $('#labRecTxt').textContent = 'Grabando… toca para detener · meta ' + fmt(q.s);
-  await fin; clearInterval(tick); st.getTracks().forEach(t => t.stop()); ac.close(); if (lock) lock.release().catch(() => { });
+  mr.start(1000); cur = null; $('#labRes').innerHTML = ''; $('#labRec').classList.add('on'); $('#labRec').setAttribute('aria-label', 'Terminar'); $('#labRecTxt').textContent = 'Habla. Toca otra vez para terminar · meta ' + fmt(q.s);
+  await fin; clearInterval(tick); M.cierra(); if (lock) lock.release().catch(() => { });
   const dur = (Date.now() - t0) / 1000; rec = null; $('#labRec').classList.remove('on'); $('#labRec').setAttribute('aria-label', 'Grabar'); $('#labLvl').style.width = 0;
   const type = mr.mimeType || mime || 'audio/webm', blob = new Blob(parts, { type });
-  if (dur < 2 || !blob.size) { toast('Grabación demasiado corta.'); return; }
-  cur = { id: 's' + t0.toString(36) + Math.random().toString(36).slice(2, 5), type: 'speaking', at: t0, modo: S.modo, title: q.t, task: q.p, blob, mime: type, dur };
-  try { await putItem(cur); } catch (e) { toast('No hay espacio para guardar. Descarga el audio.'); }
-  await guardarCarpeta(cur); logea({ t: 's', m: Math.round(dur / 6) / 10 });
-  $('#labRecTxt').textContent = 'Guardado. Toca para grabar otra vez.'; resHablar(cur);
+  if (dur < 2 || !blob.size) { toast('Grabación demasiado corta.'); $('#labRecTxt').textContent = 'Toca y habla'; return; }
+  const i = cur = { id: 's' + t0.toString(36) + Math.random().toString(36).slice(2, 5), type: 'speaking', at: t0, modo: S.modo, title: q.t, task: q.p, meta: q.s, blob, mime: type, dur };
+  try { await putItem(i); } catch (e) { toast('No hay espacio para guardar. Descarga el audio.'); }
+  await guardarCarpeta(i); logea({ t: 's', m: Math.round(dur / 6) / 10 });
+  revisando.add(i.id); $('#labRecTxt').textContent = 'Listo. Revisando…'; resHablar(i); estado('Transcribiendo lo que dijiste…');
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
+  try { await cola; if (fallo) throw fallo; await analiza(i, textos.filter(Boolean).join(' ').trim(), pausas(await a16k(une(M.todo), M.sr))); }
+  catch (e) { noSePudo(i, e); }
 }
+const revisando = new Set();
+function estado(t) { const e = $('#labSt'); if (e) e.textContent = t; }
+function noSePudo(i, e) { revisando.delete(i.id); if (cur === i && tab === 'hablar' && !rec) { resHablar(i); $('#labRecTxt').textContent = 'Toca y habla'; estado('No se pudo revisar: ' + e.message + '. Tu audio está guardado. Revisa la conexión y toca «Revisar otra vez».'); const d = $('.lab-mas'); if (d) d.open = true; } }
+async function analiza(i, texto, pa) {
+  i.transcript = texto; i.metrics = medir(texto, i.dur, pa); i.issues = []; i.sinCorrector = false;
+  if (i.modo !== 'read' && words(texto).length >= 5) { estado('Buscando errores de gramática…'); const r = await gramatica(texto, true); i.issues = r; i.sinCorrector = !!r.parcial; }
+  i.issues.filter(x => x.rep.length).slice(0, 8).forEach(x => cardDeIssue(texto, x, i.issues));
+  revisando.delete(i.id); i.saved = false; await putItem(i); await guardarCarpeta(i);
+  if (cur === i && tab === 'hablar' && !rec) { resHablar(i, await anterior(i)); $('#labRecTxt').textContent = 'Toca para volver a intentar'; }
+  autoEnvia(i);
+}
+async function anterior(i) { return (await allItems()).find(x => x.type === 'speaking' && x.id !== i.id && x.at < i.at && x.task === i.task && x.metrics && x.issues); }
+const autoOn = () => esMovil && SYNC.enabled && localStorage.getItem('labAuto') !== 'no';
+async function autoEnvia(i) { if (!i || !autoOn() || i.sent) return; try { await enviarPC(i); if (cur === i) estado('Copia enviada a tu PC.'); } catch (e) { console.warn('envío', e); } }
 function acciones(i) {
   return '<button class="btn ghost" data-a="claude">Copiar para Claude</button><button class="btn ghost" data-a="pegar">Pegar corrección</button>' + (SYNC.enabled && esMovil ? '<button class="btn ghost" data-a="enviar">' + (i.sent ? 'Enviado ✓ (reenviar)' : 'Enviar a mi PC') + '</button>' : '') + '<button class="btn ghost" data-a="bajar">Descargar</button>';
 }
 function fbHtml(i) { const f = i.feedback || (LS().fb[i.id] && LS().fb[i.id].t); return '<div class="labFb">' + (f ? '<h4>Corrección recibida</h4><div class="lab-feedback">' + E(f) + '</div>' : '') + '</div>'; }
-function resHablar(i) {
-  const c = $('#labRes'); if (!c) return; if (audioURL) URL.revokeObjectURL(audioURL); audioURL = i.blob ? URL.createObjectURL(i.blob) : '';
-  c.innerHTML = '<div class="card" data-item="' + i.id + '"><h3>Escúchate y corrige</h3><p class="muted">Escúchate una vez antes de ver la transcripción. Anota dónde dudaste.</p>' + (audioURL ? '<audio controls src="' + audioURL + '"></audio>' : '') +
-    '<div class="lab-row"><button class="btn" data-a="transcribir">' + (i.transcript ? 'Transcribir otra vez' : 'Transcribir y revisar') + '</button>' + acciones(i) + '</div><div class="lab-row"><label class="muted" for="labMod">Transcriptor</label><select class="input" id="labMod"><option value="base">Preciso (80 MB)</option><option value="tiny"' + (localStorage.getItem('labModel') === 'tiny' ? ' selected' : '') + '>Rápido, para celulares lentos (40 MB)</option></select></div><div class="muted" id="labSt" role="status" style="margin-top:10px"></div><div id="labTr"></div>' + fbHtml(i) + '</div>';
-  if (i.transcript) trHtml(i);
-}
-function trHtml(i) {
-  const c = $('#labTr'); if (!c) return; const m = i.metrics || medir(i.transcript, i.dur);
-  const met = '<div class="lab-metrics"><div><b>' + m.ppm + '</b><span>palabras por minuto</span></div><div><b>' + m.pausas + '</b><span>pausas de más de 1 s</span></div><div><b>' + m.conectores.length + '</b><span>conectores distintos</span></div><div><b>' + (m.muletillas + m.repeticiones) + '</b><span>muletillas y repeticiones</span></div></div>';
-  if (i.modo === 'read') {
-    const d = compara(i.task, i.transcript), ok = d.filter(x => x.ok).length;
-    c.innerHTML = met + '<h4>Se entendieron ' + ok + ' de ' + d.length + ' palabras (' + Math.round(ok / d.length * 100) + ' %)</h4><div class="lab-diff" lang="en">' + d.map(x => '<span class="' + (x.ok ? 'ok' : 'bad') + '">' + E(x.w) + '</span>').join(' ') + '</div><p class="muted" style="margin-top:8px">En rojo, lo que el transcriptor no reconoció. Suele ser pronunciación, aunque también se equivoca. Escucha el modelo, repite esas palabras y graba de nuevo.</p><details style="margin-top:8px"><summary class="muted">Ver lo que entendió</summary><div class="lab-feedback" lang="en">' + E(i.transcript) + '</div></details>'; return;
-  }
-  c.innerHTML = met + (m.conectores.length ? '<p class="muted" style="margin-top:8px">Conectores: ' + E(m.conectores.join(', ')) + '</p>' : '<p class="muted" style="margin-top:8px">No usaste conectores de nivel C1. Prueba con <em>although, whereas, as a result</em>.</p>') + (m.basicas.length ? '<p class="muted">Repites mucho: ' + m.basicas.map(x => '<strong>' + E(x) + '</strong> (prueba: ' + E(BASICAS[x.split(' ')[0]]) + ')').join('; ') + '</p>' : '') +
-    '<h4>Transcripción</h4><p class="muted">Arréglala solo donde el programa oyó mal. <strong>Deja tus errores</strong>: son los que hay que corregir.</p><textarea class="lab-ta short" id="labTx" lang="en" spellcheck="false">' + E(i.transcript) + '</textarea><div class="lab-row"><button class="btn" data-a="gramOral">Revisar gramática</button></div><div class="labIss"></div>';
-}
-function norm(w) { return w.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9']/g, ''); }
+const NUMS = { '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine', '10': 'ten', '11': 'eleven', '12': 'twelve', '20': 'twenty', '30': 'thirty', '100': 'hundred' };
+const HOMO = [['their', 'there'], ['to', 'too', 'two'], ['its', "it's"], ['your', "you're"], ['know', 'no'], ['write', 'right'], ['hear', 'here'], ['analyse', 'analyze'], ['programme', 'program']];
+function norm(w) { return w.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9']/g, '').replace(/^'+|'+$/g, ''); }
+function abre(w) { w = norm(w); if (!w) return []; if (NUMS[w]) return [NUMS[w]]; if (w === "can't" || w === 'cannot') return ['can', 'not']; if (w === "won't") return ['will', 'not']; if (/n't$/.test(w)) return [w.slice(0, -3), 'not']; const m = w.match(/^([a-z]+)'(m|re|ve|ll|d|s)$/); return m ? [m[1], "'" + m[2]] : [w]; }
+const EQ = { "'m": ['am'], "'re": ['are'], "'ve": ['have'], "'ll": ['will'], "'d": ['would', 'had'], "'s": ['is', 'has'] };
+const igual = (a, b) => a === b || (EQ[a] || []).includes(b) || (EQ[b] || []).includes(a) || HOMO.some(h => h.includes(a) && h.includes(b));
 function compara(a, b) {
-  const A = a.split(/\s+/).filter(Boolean), x = A.map(norm), y = b.split(/[\s—-]+/).map(norm).filter(Boolean), n = x.length, m = y.length, T = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i][j] = x[i] === y[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
-  const o = A.map(w => ({ w, ok: false })); let i = 0, j = 0; while (i < n && j < m) { if (x[i] === y[j]) { o[i].ok = true; i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
-  return o.filter(z => norm(z.w));
+  const A = a.split(/\s+/).filter(w => norm(w)), x = [], own = []; A.forEach((w, i) => abre(w).forEach(t => { x.push(t); own.push(i); }));
+  const y = b.split(/[\s—-]+/).flatMap(abre), n = x.length, m = y.length, T = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i][j] = igual(x[i], y[j]) ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+  const o = A.map(w => ({ w, ok: true })), hit = new Set(); let i = 0, j = 0; while (i < n && j < m) { if (igual(x[i], y[j])) { hit.add(i); i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
+  own.forEach((q, k) => { if (!hit.has(k)) o[q].ok = false; }); return o;
 }
-async function hacerTranscripcion(i, btn) {
-  const st = (t) => { const e = $('#labSt'); if (e) e.textContent = t; }; btn.disabled = true;
+// ---------- Veredicto (reglas de trabajo propias: no son notas de Cambridge) ----------
+const LUZ = ['🔴', '🟡', '✅'], VER = ['Hay que repetir', 'Casi: corrige esto y repite', 'Bien'];
+const pct = (i) => { const d = compara(i.task, i.transcript); return Math.round(d.filter(x => x.ok).length / d.length * 100); };
+const e100 = (x) => Math.round((x.issues || []).length / Math.max(1, x.metrics.palabras) * 1000) / 10;
+function veredicto(i) {
+  const m = i.metrics, n = m.palabras, F = [], min = Math.max(i.dur / 60, .2);
+  if (n < 8) return { lvl: 0, F: [[0, 'Voz', 'Casi no se entendió nada.']], sig: 'Graba otra vez, más cerca del micrófono y hablando más.' };
+  if (i.modo === 'read') { const p = pct(i); F.push([p >= 95 ? 2 : p >= 80 ? 1 : 0, 'Pronunciación', 'Se entendió el ' + p + ' % de las palabras.', 'Practica las frases con palabras en rojo.']); }
+  else {
+    const k = (i.issues || []).length, e = e100(i);
+    F.push([i.sinCorrector ? Math.min(1, e <= 3 ? 1 : 0) : e <= 1 ? 2 : e <= 3 ? 1 : 0, 'Gramática', (k ? k + (k === 1 ? ' posible error' : ' posibles errores') + ' en ' + n + ' palabras.' : 'No se detectaron errores.') + (i.sinCorrector ? ' Revisión incompleta: falló la conexión.' : ''), k ? 'Repite en voz alta las frases corregidas.' : 'Toca «Revisar otra vez» con internet.']);
+    if (i.meta) F.push([i.dur >= i.meta * .8 ? 2 : i.dur >= i.meta * .5 ? 1 : 0, 'Duración', fmt(i.dur) + ' de ' + fmt(i.meta) + '.', 'Alarga la respuesta: da una razón y un ejemplo.']);
+    if (i.modo !== 'free' && i.dur > 40) F.push([m.conectores.length >= 3 ? 2 : m.conectores.length ? 1 : 0, 'Conectores', m.conectores.length ? 'Usaste: ' + m.conectores.slice(0, 5).join(', ') + '.' : 'No usaste ninguno.', 'Incluye al menos tres: although, whereas, as a result.']);
+  }
+  const pm = m.pausas / min; F.push([m.ppm >= 105 && m.ppm <= 180 && pm <= 3 ? 2 : m.ppm >= 80 && pm <= 6 ? 1 : 0, 'Fluidez', m.ppm + ' palabras por minuto y ' + m.pausas + (m.pausas === 1 ? ' pausa larga.' : ' pausas largas.'), m.ppm > 180 ? 'Habla más despacio.' : 'Haz menos pausas: si te falta una palabra, explica la idea de otra forma.']);
+  const av = F.reduce((a, x) => a + x[0], 0) / F.length, lvl = F[0][0] === 0 ? 0 : F.every(x => x[0] === 2) ? 2 : av >= 1 ? 1 : 0, peor = F.filter(x => x[0] < 2).sort((a, b) => a[0] - b[0])[0];
+  return { lvl, F, sig: peor ? peor[3] : 'Muy bien. Pasa a otro tema.' };
+}
+function fraseHtml(bien, mal, msg) { return '<div class="lab-issue lab-fr" data-fr="' + E(bien) + '">' + (mal ? '<div class="muted">Dijiste</div><div lang="en">' + E(mal) + '</div><div class="muted" style="margin-top:6px">Di así</div>' : '') + '<div class="fix frt" lang="en">' + E(bien) + '</div>' + (msg ? '<div class="muted">' + E(msg) + '</div>' : '') + '<div class="lab-row" style="margin-top:8px"><button class="btn ghost" data-a="oir">🔊 Escuchar</button><button class="btn" data-a="repetir">🎙 Repetir</button></div><div class="frr" role="status"></div></div>'; }
+const diffHtml = (d) => '<div class="lab-diff" lang="en">' + d.map(x => '<span class="' + (x.ok ? 'ok' : 'bad') + '">' + E(x.w) + '</span>').join(' ') + '</div>';
+function agrupa(t, iss) { const o = []; iss.filter(x => x.rep.length).forEach(x => { const c = corrige(t, x, iss), y = o.find(z => z.bien === c.bien || z.mal === c.mal); if (y) { if (!y.msg.includes(x.msg)) y.msg += ' ' + x.msg; } else o.push({ mal: c.mal, bien: c.bien, msg: x.msg }); }); return o; }
+function resHablar(i, prev) {
+  const c = $('#labRes'); if (!c) return; if (audioURL) URL.revokeObjectURL(audioURL); audioURL = i.blob ? URL.createObjectURL(i.blob) : '';
+  const rv = revisando.has(i.id); let h = '<div class="card" data-item="' + i.id + '">';
+  if (i.metrics && i.issues && !rv) {
+    const v = veredicto(i), m = i.metrics;
+    h += '<h3 class="lab-ver">' + LUZ[v.lvl] + ' ' + VER[v.lvl] + '</h3><p><strong>Ahora:</strong> ' + E(v.sig) + '</p>' + v.F.map(x => '<div class="lab-check"><div>' + LUZ[x[0]] + '</div><div><strong>' + x[1] + '</strong><div class="muted">' + E(x[2]) + '</div></div></div>').join('');
+    if (prev) h += '<div class="lab-warn"><strong>Frente a tu intento anterior:</strong> ' + (i.modo === 'read' ? 'palabras entendidas ' + pct(prev) + ' % → ' + pct(i) + ' %' : 'errores cada 100 palabras ' + e100(prev) + ' → ' + e100(i)) + ' · velocidad ' + prev.metrics.ppm + ' → ' + m.ppm + '</div>';
+    h += '<div class="lab-row"><button class="btn" data-a="reintenta">🎙 Volver a intentar</button>' + (S.modo !== 'free' ? '<button class="btn ghost" data-a="otro">Otro tema</button>' : '') + '</div>';
+    if (i.modo === 'read') {
+      const d = compara(i.task, i.transcript), malas = []; let k = 0;
+      (i.task.match(/[^.?!]+[.?!]+/g) || [i.task]).forEach(f => { const n = f.split(/\s+/).filter(w => norm(w)).length, q = d.slice(k, k + n); k += n; if (q.some(x => !x.ok)) malas.push(f.trim()); });
+      h += '<h4>Tu lectura</h4>' + diffHtml(d) + (malas.length ? '<h4>Practica estas frases</h4><p class="muted">Escucha, repite y mira si se entiende. En rojo, lo que no se reconoció.</p>' + malas.map(f => fraseHtml(f)).join('') : '');
+    } else {
+      const g = agrupa(i.transcript, i.issues);
+      if (g.length) h += '<h4>Corrige y repite</h4><p class="muted">Escucha, repite y mira si se entiende. El corrector no ve todos los errores.</p>' + g.map(x => fraseHtml(x.bien, x.mal, x.msg)).join('');
+      if (m.basicas.length) h += '<p class="muted" style="margin-top:12px">Palabras muy repetidas: ' + m.basicas.map(x => '<strong>' + E(x) + '</strong> (prueba: ' + E(BASICAS[x.split(' ')[0]]) + ')').join('; ') + '</p>';
+      h += '<h4>Lo que se entendió</h4><div class="lab-feedback" lang="en">' + E(i.transcript || '(nada)') + '</div>';
+    }
+  } else h += '<h3>' + (rv ? 'Revisando tu grabación…' : 'Tu grabación') + '</h3>' + (rv ? '<p class="muted">' + (localStorage.getItem('labLoaded') ? 'Tarda un poco según tu dispositivo. No cierres la página.' : 'La primera vez descarga el transcriptor (unos 80 MB). Usa wifi y no cierres la página.') + '</p>' : '');
+  h += '<div class="muted" id="labSt" role="status" style="margin-top:10px"></div>' + (audioURL ? '<h4>Escúchate</h4><audio controls src="' + audioURL + '"></audio>' : '') + fbHtml(i) +
+    '<details class="lab-mas"><summary class="muted">Más opciones</summary>' + (i.modo !== 'read' && i.transcript ? '<p class="muted" style="margin-top:10px">¿Entendió mal algo? Arréglalo aquí y revisa otra vez. Deja tus errores tal como los dijiste.</p><textarea class="lab-ta short" id="labTx" lang="en" spellcheck="false">' + E(i.transcript) + '</textarea>' : '') + '<div class="lab-row"><button class="btn ghost" data-a="transcribir"' + (rv ? ' disabled' : '') + '>Revisar otra vez</button>' + acciones(i) + '</div><div class="lab-row"><label class="muted" for="labMod">Transcriptor</label><select class="input" id="labMod"><option value="base">Preciso (80 MB)</option><option value="tiny"' + (modelo() === 'tiny' ? ' selected' : '') + '>Rápido, para celulares lentos (40 MB)</option></select></div>' + (esMovil && SYNC.enabled ? '<label class="lab-check"><input type="checkbox" id="labAuto"' + (autoOn() ? ' checked' : '') + '> <span>Enviar una copia a mi PC automáticamente</span></label>' : '') + '</details></div>';
+  c.innerHTML = h;
+}
+
+// ---------- Repetir una frase y comprobarla ----------
+async function repetirFrase(b) {
+  const box = b.closest('.lab-fr'), meta = box.dataset.fr, res = box.querySelector('.frr');
+  if (rec) { if (rec.box === box) rec.stop(); else toast('Termina la otra grabación primero.'); return; }
+  hablaTxt.n++; window.speechSynthesis && speechSynthesis.cancel(); let M; rec = { box, stop: () => { } };
+  try { M = await micro(null); } catch (e) { rec = null; toast('No se pudo usar el micrófono: ' + e.message); return; }
+  const lim = Math.min(25, 5 + words(meta).length * .8), t0 = Date.now(); b.textContent = '■ Terminar'; res.innerHTML = '<p class="muted">Habla ahora. Se detiene solo cuando terminas.</p>';
+  await new Promise(ok => { const k = setInterval(() => { const s = (Date.now() - t0) / 1000; if (s > lim || (M.voz && M.quieto > 1.6 && s > 1.5) || !document.contains(box)) fin(); }, 120); const fin = () => { clearInterval(k); ok(); }; rec.stop = fin; });
+  M.cierra(); rec = null; b.textContent = '🎙 Repetir'; b.disabled = true; res.innerHTML = '<p class="muted">Comprobando…</p>';
   try {
-    st('Preparando el audio…'); const pcm = await pcm16(i.blob), pa = pausas(pcm);
-    if (!pa.voz) { st('No se oye voz en la grabación. Revisa el micrófono y graba de nuevo.'); return; }
-    st('Cargando el transcriptor. La primera vez descarga el modelo: usa wifi.');
-    const r = await transcribe(pcm, st); i.transcript = String(r.text || '').trim(); i.metrics = medir(i.transcript, i.dur, pa);
-    await putItem(i); i.saved = false; await guardarCarpeta(i); st('Listo. El audio no salió de tu dispositivo.'); trHtml(i);
-  } catch (e) { st('No se pudo transcribir: ' + e.message + '. Revisa la conexión y vuelve a intentar. Tu audio está guardado.'); }
-  finally { btn.disabled = false; }
+    const pcm = await a16k(une(M.todo), M.sr);
+    if (!M.voz || !pausas(pcm).voz) res.innerHTML = '<p class="muted">No te oí. Acércate al micrófono e inténtalo otra vez.</p>';
+    else {
+      const t = await oye(pcm, (x) => { res.innerHTML = '<p class="muted">' + E(x) + '</p>'; }), d = compara(meta, t), p = d.filter(x => x.ok).length / d.length, l = p >= .95 ? 2 : p >= .75 ? 1 : 0, n = +(box.dataset.n || 0) + 1; box.dataset.n = n;
+      res.innerHTML = '<div style="margin-top:10px"><strong>' + LUZ[l] + ' ' + ['No se entendió bien. Escucha y repite más despacio.', 'Casi. Repite las palabras en rojo.', '¡Se entendió todo!'][l] + '</strong> <span class="muted">Intento ' + n + '</span></div>' + diffHtml(d) + (l < 2 ? '<p class="muted">Se oyó: <span lang="en">' + E(t || '(nada)') + '</span></p>' : '') + '<audio controls src="' + URL.createObjectURL(wav(pcm)) + '"></audio>';
+      logea({ t: 's', m: Math.round(pcm.length / 16000 / 6) / 10 });
+    }
+  } catch (e) { res.innerHTML = '<p class="muted">No se pudo comprobar: ' + E(e.message) + '</p>'; }
+  b.disabled = false;
+}
+async function hacerTranscripcion(i) {
+  const tx = $('#labTx'), v = tx && tx.value.trim(), editado = v && v !== i.transcript;
+  try {
+    revisando.add(i.id); if (cur === i) resHablar(i);
+    if (editado) return await analiza(i, v, { largas: i.metrics ? i.metrics.pausas : 0 });
+    estado('Preparando el audio…'); const pcm = await pcm16(i.blob), pa = pausas(pcm); if (!pa.voz) throw new Error('no se oye voz en la grabación');
+    estado('Transcribiendo lo que dijiste…'); await analiza(i, await oye(pcm, estado), pa);
+  } catch (e) { noSePudo(i, e); }
 }
 
 // ---------- VOZ MODELO ----------
@@ -11051,7 +11198,7 @@ async function vEscribir(b) {
   const gs = [...new Set(D.writing.map(x => x.g))];
   b.innerHTML = '<div class="card"><label class="muted" for="labTask">Tarea</label><div class="lab-row" style="margin-top:4px"><select class="input" id="labTask">' + gs.map(g => '<optgroup label="' + E(g) + '">' + D.writing.filter(x => x.g === g).map(x => '<option value="' + x.id + '"' + (x.id === t.id ? ' selected' : '') + '>' + E(x.t) + '</option>').join('') + '</optgroup>').join('') + '</select><button class="btn ghost" data-a="crono">Iniciar ' + t.time + ' min</button><span class="lab-time" id="labCr" style="font-size:18px"></span></div><div class="lab-prompt" lang="en">' + E(t.p) + '</div></div>' +
     '<div class="card"><h3>' + (W.fase === 1 ? 'Versión 1' : 'Versión 2: reescribe') + '</h3><p class="muted">' + (W.fase === 1 ? 'Escribe sin traductor ni corrector. Se guarda solo mientras escribes.' : 'Escribe el texto otra vez con las correcciones. No copies y pegues: reescribir es lo que fija el aprendizaje.') + '</p>' + (W.fase === 2 ? '<details class="lab-feedback"><summary>Ver mi versión 1</summary>' + E(W.v1) + '</details>' : '') +
-    '<textarea class="lab-ta" id="labW" lang="en" spellcheck="false" autocapitalize="sentences" autocorrect="off" autocomplete="off" placeholder="Start writing in English…">' + E(W.fase === 1 ? W.v1 : W.v2) + '</textarea><div class="muted" id="labN" style="margin-top:6px"></div><div class="lab-row"><button class="btn" data-a="corregir">Corregir</button>' + (W.fase === 1 ? '<button class="btn ghost" data-a="aV2">Guardar y reescribir</button>' : '<button class="btn ghost" data-a="finW">Guardar versión final</button><button class="btn ghost" data-a="nuevoW">Empezar de cero</button>') + '<button class="btn ghost" data-a="claude">Copiar para Claude</button><button class="btn ghost" data-a="pegar">Pegar corrección</button></div><div class="muted" id="labSt" role="status" style="margin-top:8px"></div><div class="labIss"></div><div id="labCmp"></div><div class="labFb"></div></div>' +
+    '<textarea class="lab-ta" id="labW" lang="en" spellcheck="false" autocapitalize="sentences" autocorrect="off" autocomplete="off" placeholder="Start writing in English…">' + E(W.fase === 1 ? W.v1 : W.v2) + '</textarea><div class="muted" id="labN" style="margin-top:6px"></div><div class="lab-row"><button class="btn" data-a="corregir">Corregir</button>' + (W.fase === 1 ? '' : '<button class="btn ghost" data-a="finW">Terminar</button>') + '</div><div class="muted" id="labSt" role="status" style="margin-top:8px"></div><div class="labIss"></div><div id="labCmp"></div><div class="labFb"></div><details class="lab-mas"><summary class="muted">Más opciones</summary><div class="lab-row">' + (W.fase === 1 ? '<button class="btn ghost" data-a="aV2">Reescribir sin corregir</button>' : '<button class="btn ghost" data-a="nuevoW">Empezar de cero</button>') + '<button class="btn ghost" data-a="claude">Copiar para Claude</button><button class="btn ghost" data-a="pegar">Pegar corrección</button></div></details></div>' +
     '<div class="card"><h3>Antes de dar por terminado</h3>' + ['¿Respondí <strong>todos</strong> los puntos de la tarea?', '¿El tono es el correcto para quien lo lee?', '¿Cada párrafo tiene una sola idea y está conectado con el siguiente?', '¿Usé al menos dos estructuras de C1 (inversión, condicional mixto, participio, <em>cleft</em>)?', '¿Cambié las palabras básicas repetidas?'].map(x => '<label class="lab-check"><input type="checkbox" style="margin-top:4px"> <span>' + x + '</span></label>').join('') + '</div>';
   contar(); if (W.item) { const it = await getItem(W.item); if (it && $('.labFb')) $('.labFb').innerHTML = fbHtml(it); }
 }
@@ -11077,10 +11224,10 @@ function vEscuchar(b) {
 const limpia = (s, art) => { const r = String(s).toLowerCase().replace(/[’]/g, "'").replace(/\bi'd\b/g, 'i had').replace(/\bcan't\b/g, 'cannot').replace(/n't\b/g, ' not').replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim(); return art ? r : r.replace(/\b(a|an|the) /g, ''); };
 function revisaL() {
   const box = $('#labLr');
-  if (L.k === 'dict') { const fr = D.dict[L.i], d = compara(fr, $('#labDict').value), ok = d.filter(x => x.ok).length; box.innerHTML = '<div class="lab-diff" lang="en">' + d.map(x => '<span class="' + (x.ok ? 'ok' : 'bad') + '">' + E(x.w) + '</span>').join(' ') + '</div><p class="muted">' + (ok === d.length ? '<span class="lab-ok">Perfecto.</span>' : 'En rojo, lo que faltó. Vuelve a escuchar fijándote en cómo se une con la palabra anterior.') + '</p>'; if (!L.done) logea({ t: 'l', p: Math.round(ok / d.length * 100) }); L.done = true; return; }
+  if (L.k === 'dict') { const fr = D.dict[L.i], d = compara(fr, $('#labDict').value), ok = d.filter(x => x.ok).length; box.innerHTML = '<div class="lab-diff" lang="en">' + d.map(x => '<span class="' + (x.ok ? 'ok' : 'bad') + '">' + E(x.w) + '</span>').join(' ') + '</div><p style="margin:8px 0">' + (ok === d.length ? '✅ <strong>Perfecto.</strong> Ahora dilo tú:' : '🔴 <strong>Faltó lo que está en rojo.</strong> Escucha otra vez y después dilo tú:') + '</p>' + fraseHtml(fr) + '<div class="lab-row" style="margin:0 0 10px"><button class="btn" data-a="otraVez">Volver a intentar</button><button class="btn ghost" data-a="otroL">Siguiente</button></div>'; if (!L.done) logea({ t: 'l', p: Math.round(ok / d.length * 100) }); L.done = true; return; }
   const x = (L.k === 'gaps' ? D.listenGaps : D.listenMC)[L.i]; let ok = 0;
   $$('.lab-q').forEach((e, k) => { let b, sol; if (L.k === 'gaps') { const v = limpia(e.querySelector('input').value); b = x.q[k][1].some(a => limpia(a) === v); sol = x.q[k][1][0]; } else { const c = e.querySelector('input:checked'); b = c && +c.value === x.q[k][2]; sol = x.q[k][1][x.q[k][2]]; } if (b) ok++; e.querySelector('.r').innerHTML = b ? '<span class="lab-ok">✓</span>' : '<span class="lab-no">✗ ' + E(sol) + '</span>'; });
-  box.innerHTML = '<h4>' + ok + ' de ' + x.q.length + '</h4><details><summary class="muted">Ver la transcripción</summary><div class="lab-feedback" lang="en">' + E(x.s) + '</div></details>'; if (!L.done) logea({ t: 'l', p: Math.round(ok / x.q.length * 100) }); L.done = true;
+  box.innerHTML = '<h4>' + LUZ[ok === x.q.length ? 2 : ok / x.q.length >= .6 ? 1 : 0] + ' ' + ok + ' de ' + x.q.length + '</h4><div class="lab-row" style="margin:0 0 10px"><button class="btn" data-a="otraVez">Volver a intentar</button><button class="btn ghost" data-a="otroL">Siguiente</button></div><details><summary class="muted">Ver la transcripción</summary><div class="lab-feedback" lang="en">' + E(x.s) + '</div></details>'; if (!L.done) logea({ t: 'l', p: Math.round(ok / x.q.length * 100) }); L.done = true;
 }
 
 // ---------- GRAMÁTICA ----------
@@ -11100,7 +11247,7 @@ function revisaG() {
   if (G.k === 'kwt') { D.kwt.slice(G.i * 6, G.i * 6 + 6).forEach((q, k) => { n++; const e = $$('.lab-q')[k], v = limpia(e.querySelector('input').value, 1), b = q[3].some(a => limpia(a, 1) === v); if (b) ok++; else if (addCard(q[0] + ' [' + q[1] + ']', q[2].replace('______', q[3][0]), 'Key word transformation')) nue++; e.querySelector('.r').innerHTML = b ? '<span class="lab-ok">✓ Correcto</span>' : '<span class="lab-no">✗</span> ' + E(q[2]).replace('______', '<strong>' + E(q[3][0]) + '</strong>'); }); }
   else { const g = D.gaps.filter(x => x.k === G.k)[G.i], sol = partes(g.p).filter(s => s.startsWith('[[')).map(s => s.slice(2, -2)); const txt = g.p.replace(/\[\[(.*?)\]\]/g, (_, m) => m.split('*')[0].split('|')[0].split('/')[0]);
     $$('.lab-text .lab-gap').forEach((e, k) => { n++; const s = sol[k], a = s.includes('*') ? [s.split('*')[0]] : s.split('|')[0].split('/'), b = a.some(x => x.toLowerCase() === e.value.trim().toLowerCase()); e.classList.remove('ok', 'no'); e.classList.add(b ? 'ok' : 'no'); if (b) ok++; else { if (!e.nextElementSibling || !e.nextElementSibling.classList.contains('sol')) e.insertAdjacentHTML('afterend', ' <span class="lab-no sol">' + E(a.join(' / ')) + '</span>'); const o = (txt.match(/[^.?!]+[.?!]/g) || []).find(z => new RegExp('\\b' + a[0] + '\\b', 'i').test(z)); if (o && addCard(o.trim().replace(new RegExp('\\b' + a[0] + '\\b', 'i'), '_____') + (s.includes('|') ? ' (' + s.split('|')[1] + ')' : ''), a.join(' / '), g.k)) nue++; } }); }
-  $('#labGr').innerHTML = '<h4>' + ok + ' de ' + n + '</h4>' + (nue ? '<p class="muted">Guardé ' + nue + ' en «Mis errores».</p>' : ''); if (!G.done) logea({ t: 'g', p: Math.round(ok / n * 100) }); G.done = true;
+  $('#labGr').innerHTML = '<h4>' + LUZ[ok === n ? 2 : ok / n >= .6 ? 1 : 0] + ' ' + ok + ' de ' + n + '</h4><div class="lab-row" style="margin:0 0 10px"><button class="btn" data-a="otraVez">Volver a intentar</button><button class="btn ghost" data-a="otroG">Siguiente</button></div>' + (nue ? '<p class="muted">Guardé ' + nue + ' en «Mis errores».</p>' : ''); if (!G.done) logea({ t: 'g', p: Math.round(ok / n * 100) }); G.done = true;
 }
 
 // ---------- MIS ERRORES ----------
@@ -11116,7 +11263,7 @@ function vErrores(b) {
 async function vHistorial(b) {
   b.innerHTML = '<div class="card muted">Cargando…</div>'; const a = await allItems(); if (tab !== 'historial') return; const mb = a.reduce((s, i) => s + (i.blob ? i.blob.size : 0), 0) / 1048576;
   b.innerHTML = carpetaHtml() + '<div class="card"><h3>Tus trabajos en este dispositivo</h3><p class="muted">' + a.length + ' guardados · ' + mb.toFixed(1) + ' MB. Si borras los datos del navegador, se pierden los que no estén en la carpeta.</p>' + (a.map(i => '<details class="lab-item" data-item="' + i.id + '"><summary>' + (i.type === 'speaking' ? '🎙' : '✍️') + ' ' + E(i.title) + ' <span class="muted">' + new Date(i.at).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' }) + (i.dur ? ' · ' + fmt(i.dur) : '') + (i.feedback || LS().fb[i.id] ? ' · corregido' : '') + '</span></summary><div class="cuerpo"></div></details>').join('') || '<p>Todavía no hay nada. Graba tu primer minuto en «Hablar».</p>') + '</div>';
-  $$('.lab-item', b).forEach(d => d.ontoggle = async () => { if (!d.open || d.dataset.ok) return; d.dataset.ok = 1; const i = await getItem(d.dataset.item); d.querySelector('.cuerpo').innerHTML = (i.blob ? '<audio controls src="' + URL.createObjectURL(i.blob) + '"></audio>' : '') + (i.transcript ? '<h4>Transcripción</h4><div class="lab-feedback" lang="en">' + E(i.transcript) + '</div>' : '') + (i.type === 'writing' ? '<div class="lab-two"><div><h4>Versión 1</h4><div class="lab-feedback" lang="en">' + E(i.v1) + '</div></div><div><h4>Versión 2</h4><div class="lab-feedback" lang="en">' + E(i.v2 || 'Sin reescribir') + '</div></div></div>' : '') + fbHtml(i) + '<div class="lab-row">' + (i.type === 'speaking' ? '<button class="btn" data-a="abrir">' + (i.transcript ? 'Revisar' : 'Transcribir') + '</button>' : '') + acciones(i) + '<button class="btn ghost" data-a="borrar">Borrar</button></div>'; });
+  $$('.lab-item', b).forEach(d => d.ontoggle = async () => { if (!d.open || d.dataset.ok) return; d.dataset.ok = 1; const i = await getItem(d.dataset.item); d.querySelector('.cuerpo').innerHTML = (i.blob ? '<audio controls src="' + URL.createObjectURL(i.blob) + '"></audio>' : '') + (i.transcript ? '<h4>Transcripción</h4><div class="lab-feedback" lang="en">' + E(i.transcript) + '</div>' : '') + (i.type === 'writing' ? '<div class="lab-two"><div><h4>Versión 1</h4><div class="lab-feedback" lang="en">' + E(i.v1) + '</div></div><div><h4>Versión 2</h4><div class="lab-feedback" lang="en">' + E(i.v2 || 'Sin reescribir') + '</div></div></div>' : '') + fbHtml(i) + '<div class="lab-row">' + (i.type === 'speaking' ? '<button class="btn" data-a="abrir">' + 'Revisar' + '</button>' : '') + acciones(i) + '<button class="btn ghost" data-a="borrar">Borrar</button></div>'; });
 }
 
 // ---------- ACCIONES ----------
@@ -11124,7 +11271,8 @@ async function itemDe(el) { const c = el.closest('[data-item]'); if (c) return (
 const ACC = {
   otro() { S.i++; cur = null; pinta(); }, modelo() { hablaTxt(promptHablar().p, .9); }, carpeta: elegirCarpeta,
   async correcciones() { const n = await buscarCorrecciones(); toast(n ? 'Correcciones nuevas: ' + n + '.' : 'No hay correcciones nuevas.'); if (n) ir('historial'); }, async recibir() { if (await recibir(true)) ir('historial'); },
-  transcribir(b) { if (cur) hacerTranscripcion(cur, b); },
+  transcribir() { if (cur) hacerTranscripcion(cur); }, oir(b) { hablaTxt(b.closest('.lab-fr').dataset.fr, .88); }, repetir: repetirFrase, reintenta() { cur = null; pinta(); window.scrollTo({ top: 0 }); return grabar(); },
+  otraVez() { pinta(); window.scrollTo({ top: 0 }); },
   async claude(b) { const i = await itemDe(b); if (!i) return; if (i.type === 'speaking' && !i.transcript) { toast('Primero transcribe la grabación.'); return; } toast(await copiar(paraClaude(i)) ? 'Copiado. Pégalo en un chat con Claude y trae aquí la respuesta.' : 'No se pudo copiar.'); },
   async pegar(b) { const i = await itemDe(b); if (!i) return; const h = (b.closest('[data-item]') || $('#labBody')).querySelector('.labFb'); h.innerHTML = '<h4>Pega aquí la corrección</h4><textarea class="lab-ta short" id="labPg"></textarea><div class="lab-row"><button class="btn" data-a="okPegar">Guardar corrección</button></div>'; h.querySelector('textarea').focus(); },
   async okPegar(b) { const t = $('#labPg').value.trim(); if (!t) return; const i = await itemDe(b); const n = await ponFeedback(i, t); if (i.type === 'speaking' && cur && cur.id === i.id) cur.feedback = t; b.closest('.labFb').outerHTML = fbHtml(i); toast('Corrección guardada.' + (n ? ' ' + n + ' tarjetas nuevas.' : '')); },
@@ -11133,28 +11281,25 @@ const ACC = {
   async abrir(b) { cur = await itemDe(b); S.modo = cur.modo || 'free'; if (S.modo === 'free') { S.titulo = cur.title; S.texto = cur.task; } else { const l = S.modo === 'daily' ? D.daily : D[S.modo].map(x => x.p); S.i = Math.max(0, l.indexOf(cur.task)); } ir('hablar'); },
   async borrar(b) { const i = await itemDe(b); if (confirm('¿Borrar este trabajo de este dispositivo? No se puede deshacer.')) { await delItem(i.id); if (cur && cur.id === i.id) cur = null; pinta(); } },
   crono(b) { clearInterval(timer); let s = W.t.time * 60; const c = $('#labCr'); const f = () => { if (!document.contains(c)) { clearInterval(timer); return; } c.textContent = fmt(s); if (s-- <= 0) { clearInterval(timer); c.textContent = 'Tiempo'; toast('Se acabó el tiempo. Marca hasta dónde llegaste.'); } }; f(); timer = setInterval(f, 1000); b.textContent = 'Reiniciar'; },
-  async corregir(b) { const t = $('#labW').value; if (words(t).length < 10) { toast('Escribe al menos una frase completa.'); return; } await guardaW(); b.disabled = true; $('#labSt').textContent = 'Revisando… (el texto se envía a LanguageTool)'; try { const x = await gramatica(t); const r = Math.round(x.length / words(t).length * 1000) / 10; if (W.fase === 1) { W.n1 = r; await guardaBorr(W); } $('#labSt').textContent = ''; $('.labIss').innerHTML = issuesHtml(t, x); W_i = [t, x]; const m = medir(t, 0); $('#labCmp').innerHTML = '<div class="lab-metrics"><div><b>' + r + '</b><span>errores cada 100 palabras</span></div>' + (W.fase === 2 && W.n1 !== undefined ? '<div><b>' + W.n1 + ' → ' + r + '</b><span>versión 1 → versión 2</span></div>' : '') + '<div><b>' + m.conectores.length + '</b><span>conectores distintos</span></div></div>' + (m.basicas.length ? '<p class="muted" style="margin-top:8px">Repites mucho: ' + E(m.basicas.join(', ')) + '</p>' : ''); } catch (e) { $('#labSt').textContent = 'No se pudo corregir: ' + e.message; } b.disabled = false; },
-  card(b) { const [t, x] = W_i; b.textContent = cardDeIssue(t, x[+b.dataset.k], x) ? 'Guardado ✓' : 'Ya estaba'; b.disabled = true; },
+  async corregir(b) { const t = $('#labW').value; if (words(t).length < 10) { toast('Escribe al menos una frase completa.'); return; } await guardaW(); b.disabled = true; $('#labSt').textContent = 'Revisando… (el texto se envía a LanguageTool)'; try { const x = await gramatica(t); const r = Math.round(x.length / words(t).length * 1000) / 10; if (W.fase === 1) { W.n1 = r; await guardaBorr(W); } $('#labSt').textContent = x.parcial ? 'Revisión incompleta: ' + x.parcial : ''; x.filter(y => y.rep.length).slice(0, 10).forEach(y => cardDeIssue(t, y, x)); const m = medir(t, 0), nw = words(t).length, corto = nw < W.t.min, lv = r > 3 ? 0 : r > 1 || corto || x.parcial ? 1 : 2; $('.labIss').innerHTML = '<h3 class="lab-ver" style="margin-top:16px">' + LUZ[lv] + ' ' + VER[lv] + '</h3>' + (corto ? '<p>Te faltan ' + (W.t.min - nw) + ' palabras para el mínimo.</p>' : '') + '<div class="lab-row"><button class="btn" data-a="' + (W.fase === 1 ? 'aV2">✍️ Volver a intentar: reescribir' : 'finW">Terminar') + '</button></div>' + issuesHtml(t, x) + (x.length ? '<p class="muted" style="margin-top:8px">Ya están guardados en «Mis errores».</p>' : ''); $('#labCmp').innerHTML = '<div class="lab-metrics"><div><b>' + r + '</b><span>errores cada 100 palabras</span></div>' + (W.fase === 2 && W.n1 !== undefined ? '<div><b>' + W.n1 + ' → ' + r + '</b><span>versión 1 → versión 2</span></div>' : '') + '<div><b>' + m.conectores.length + '</b><span>conectores distintos</span></div></div>' + (m.basicas.length ? '<p class="muted" style="margin-top:8px">Repites mucho: ' + E(m.basicas.join(', ')) + '</p>' : ''); } catch (e) { $('#labSt').textContent = 'No se pudo corregir: ' + e.message; } b.disabled = false; },
   async aV2() { if (words($('#labW').value).length < 10) { toast('Escribe algo primero.'); return; } await guardaW(); W.fase = 2; await guardaBorr(W); logea({ t: 'w', w: words(W.v1).length }); pinta(); window.scrollTo({ top: 0 }); },
-  async finW() { if (words($('#labW').value).length < 10) { toast('Escribe la versión 2 primero.'); return; } await guardaW(); logea({ t: 'r', w: words(W.v2).length }); toast('Versión final guardada en Historial.'); },
+  async finW() { if (words($('#labW').value).length < 10) { toast('Escribe la versión 2 primero.'); return; } await guardaW(); logea({ t: 'r', w: words(W.v2).length }); toast('Guardado en Historial.'); getItem(W.item).then(autoEnvia); },
   async nuevoW() { if (!confirm('¿Empezar esta tarea de cero? La versión anterior queda en Historial.')) return; await guardaW(); await kv('draft_' + W.id, {}); pinta(); },
   play(b) { const x = L.k === 'dict' ? D.dict[L.i] : (L.k === 'gaps' ? D.listenGaps : D.listenMC)[L.i].s, r = +$('#labRate').value; if (L.k !== 'dict') { if (L.n >= 2 && !L.done) { toast('Ya sonó dos veces. Responde y revisa.'); return; } L.n++; b.disabled = true; } hablaTxt(x, r, () => { if (!document.contains(b)) return; b.disabled = false; if (L.k !== 'dict') b.textContent = L.n >= 2 ? 'Ya sonó dos veces' : '▶ Escuchar (2.ª vez)'; }); },
   stop() { hablaTxt.n++; speechSynthesis.cancel(); const p = $('[data-a=play]'); if (p) { p.disabled = false; p.textContent = L.n >= 2 ? 'Ya sonó dos veces' : '▶ Escuchar (2.ª vez)'; } },
   revL: revisaL, otroL() { L.i++; speechSynthesis && speechSynthesis.cancel(); pinta(); }, revG: revisaG, otroG() { G.i++; pinta(); },
-  girar() { $('.back').hidden = false; $('#labFl').innerHTML = '<button class="btn ghost" data-a="mal">No lo sabía</button><button class="btn" data-a="bien">Lo sabía</button>'; },
+  girar() { $('.back').hidden = false; $('#labFl').innerHTML = '<button class="btn ghost" data-a="mal">No lo sabía</button><button class="btn" data-a="bien">Lo sabía</button>'; const c = LS().cards.find(x => x.id === $('.lab-flash').dataset.card); if (c && words(c.b).length >= 3) $('.lab-flash').insertAdjacentHTML('afterend', '<div style="text-align:left;margin-bottom:12px">' + fraseHtml(c.b) + '</div>'); },
   bien() { paso(1); }, mal() { paso(0); },
   addCard() { if (addCard($('#cF').value, $('#cB').value, $('#cN').value)) { toast('Agregado.'); pinta(); } else toast('Completa los dos primeros campos.'); },
   delCard(b) { LS().cards = LS().cards.filter(c => c.id !== b.dataset.id); persist(); pinta(); }
 };
-let W_i = [ '', [] ];
-ACC.gramOral = async function (b) { const t = $('#labTx').value; cur.transcript = t; await putItem(cur); await guardarCarpeta(cur); b.disabled = true; const o = $('.labIss'); o.innerHTML = '<p class="muted">Revisando… (el texto se envía a LanguageTool)</p>'; try { const x = await gramatica(t, true); W_i = [t, x]; o.innerHTML = issuesHtml(t, x); } catch (e) { o.innerHTML = '<div class="lab-warn">No se pudo revisar: ' + E(e.message) + '</div>'; } b.disabled = false; };
 function paso(ok) { const id = $('.lab-flash').dataset.card, c = LS().cards.find(x => x.id === id); if (c) { c.x = ok ? Math.min(5, c.x + 1) : 1; c.due = plus(ok ? GAPS_BOX[c.x - 1] : 1); } logea({ t: 'c', ok }); pinta(); }
 
 root.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]'), g = e.target.closest('[data-go]'), a = e.target.closest('[data-a]');
   const vr = e.target.closest('[data-ver]'); if (vr) return switchView('course', vr.dataset.ver);
   if (t) return ir(t.dataset.tab); if (g) return ir(g.dataset.go); if (e.target.closest('#labRec')) return grabar();
-  if (a && !a.disabled && ACC[a.dataset.a]) { if (rec) { toast('Detén la grabación primero.'); return; } Promise.resolve(ACC[a.dataset.a](a)).catch(err => { console.error(err); toast('Algo falló: ' + err.message); }); }
+  if (a && !a.disabled && ACC[a.dataset.a]) { if (rec && a.dataset.a !== 'repetir') { toast('Termina la grabación primero.'); return; } Promise.resolve(ACC[a.dataset.a](a)).catch(err => { console.error(err); toast('Algo falló: ' + err.message); }); }
 });
 root.addEventListener('change', (e) => {
   const id = e.target.id, v = e.target.value; if (rec && id === 'labModo') { e.target.value = S.modo; toast('Detén la grabación primero.'); return; }
@@ -11162,6 +11307,7 @@ root.addEventListener('change', (e) => {
   if (id === 'labTask') { clearTimeout(dt); const w = W; guardaBorr(w).then(() => kv('lastW', v)).then(() => { W = { id: v }; pinta(); }); }
   if (id === 'labIni') { if (!state.courseStarts) state.courseStarts = {}; if (v) state.courseStarts.english = v; else delete state.courseStarts.english; saveState(); renderToday(); renderDashboard(); pinta(); }
   if (id === 'labMod') localStorage.setItem('labModel', v);
+  if (id === 'labAuto') localStorage.setItem('labAuto', e.target.checked ? 'si' : 'no');
   if (id === 'labLk') { L = { k: v, i: 0 }; speechSynthesis && speechSynthesis.cancel(); pinta(); } if (id === 'labGk') { G = { k: v, i: 0 }; pinta(); }
 });
 root.addEventListener('input', (e) => { if (e.target.id === 'labW') { contar(); borrador(); } });
@@ -11188,7 +11334,7 @@ document.addEventListener('click', (e) => { const b = e.target.closest('.lab-ope
 renderToday();
 const av = document.querySelector('.view.active'); if (av && av.id === 'view-course') renderCourseView(av.dataset.courseId);
 initDir().then(async () => { if (dirOk) { const c = await buscarCorrecciones(); if (c) toast('Correcciones nuevas en Historial: ' + c + '.'); } setTimeout(async () => { if (!esMovil && await recibir(false) && tab === 'historial') pinta(); }, 5000); });
-window.LAB = { abrir: abrirLab, _t: { medir, compara, pausas, limpia, tarjetasDe, recibir, enviarPC, baseName, allItems, getItem, resumen, transcribe, pcm16 } };
+window.LAB = { abrir: abrirLab, _t: { propias, veredicto, agrupa, gramatica, analiza, medir, compara, pausas, limpia, tarjetasDe, recibir, enviarPC, baseName, allItems, getItem, resumen, transcribe, pcm16 } };
 })();
 </script>
 </body>
